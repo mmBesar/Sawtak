@@ -1,0 +1,48 @@
+# CI: lint + tests on BOTH architectures, on native runners (never QEMU).
+# amd64 -> ubuntu-24.04, arm64 -> ubuntu-24.04-arm (the same CPU family as the Orange Pi).
+# Tests never use the internet: they use a fake download backend.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        # 3.11 is the oldest version we claim to support; 3.13 is what we develop on.
+        python: ["3.11", "3.13"]
+    steps:
+      # Get the code.
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+
+      # Install the project with its test tools (no model downloader needed).
+      - name: Install
+        run: pip install -e '.[dev]'
+
+      # Style and obvious mistakes.
+      - name: Lint
+        run: ruff check .
+
+      # The licence gate must pass for every model in models.toml.
+      # If someone adds a non-commercial model, CI fails here.
+      - name: Licence gate
+        run: sawtak models check
+
+      # Unit tests.
+      - name: Tests
+        run: pytest -q
+
+      # The hardware check must run on a bare runner.
+      - name: Doctor smoke test
+        run: sawtak doctor
