@@ -20,7 +20,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, doctor, licences, manifest, netguard
+from . import __version__, asrbench, doctor, licences, manifest, netguard
 from .backends import Backend, HFBackend
 from .errors import SawtakError
 from .fetch import GIB, PlanItem, build_plan, run_fetch, sync
@@ -217,6 +217,27 @@ def cmd_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_asr_bench(args: argparse.Namespace) -> int:
+    report = asrbench.run(
+        [Path(a) for a in args.audio],
+        Path(args.out),
+        search=[Path(s) for s in args.search],
+        whisper_bin=Path(args.whisper_bin) if args.whisper_bin else None,
+        whisper_model=Path(args.whisper_model) if args.whisper_model else None,
+        audiocpp_bin=Path(args.audiocpp_bin) if args.audiocpp_bin else None,
+        qwencleo_dir=Path(args.qwencleo_dir) if args.qwencleo_dir else None,
+        threads=[int(t) for t in args.threads.split(",")],
+        backends=args.audiocpp_backends.split(","),
+        glossary=args.glossary,
+        extra_whisper=args.extra_whisper,
+        extra_audiocpp=args.extra_audiocpp,
+        timeout=args.timeout,
+        ref_dir=Path(args.ref_dir) if args.ref_dir else None,
+    )
+    print(f"\nReport written to {report}")
+    return 0
+
+
 # ---- argument parsing ------------------------------------------------------------
 
 
@@ -232,6 +253,37 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("doctor", help="check this machine")
     d.add_argument("--json", action="store_true", help="print the report as JSON")
     d.set_defaults(func=cmd_doctor, network=False)
+
+    b = sub.add_parser(
+        "asr-bench",
+        help="compare speech engines (whisper.cpp, QwenCleo via audio.cpp) on your audio",
+    )
+    b.add_argument("audio", nargs="+", help="audio or video files to transcribe")
+    b.add_argument("--out", default="asr-bench-out", help="folder for the report and raw outputs")
+    b.add_argument(
+        "--search",
+        action="append",
+        default=[],
+        help="folder to look for programs/models in (repeatable)",
+    )
+    b.add_argument("--whisper-bin", help="path to whisper-cli")
+    b.add_argument("--whisper-model", help="path to ggml-large-v3-turbo.bin")
+    b.add_argument("--audiocpp-bin", help="path to audiocpp_cli")
+    b.add_argument("--qwencleo-dir", help="folder that contains qwencleo-asr-q8_0.gguf")
+    b.add_argument("--threads", default="8", help="whisper thread counts to try, e.g. 8 or 4,8,12")
+    b.add_argument(
+        "--audiocpp-backends",
+        default="cpu",
+        help="audio.cpp backends to try, e.g. cpu or cpu,vulkan",
+    )
+    b.add_argument(
+        "--glossary", action="store_true", help="also run whisper with a Linux-terms prompt"
+    )
+    b.add_argument("--extra-whisper", default="", help="extra arguments for whisper-cli (quoted)")
+    b.add_argument("--extra-audiocpp", default="", help="extra arguments for audiocpp_cli (quoted)")
+    b.add_argument("--timeout", type=float, default=3600, help="seconds before one run is stopped")
+    b.add_argument("--ref-dir", help="folder with <audio name>.ref.txt corrected transcripts")
+    b.set_defaults(func=cmd_asr_bench, network=False)
 
     m = sub.add_parser("models", help="manage the model store").add_subparsers(
         dest="action", required=True

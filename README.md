@@ -109,6 +109,7 @@ sawtak models verify                            # re-hash everything on disk
 | Command | Network | What it does |
 |---|---|---|
 | `sawtak doctor [--json]` | no | CPU, RAM, swap, disk, ffmpeg, GPU/compute devices, plain-language findings |
+| `sawtak asr-bench AUDIO...` | no | run whisper.cpp and QwenCleo (audio.cpp) on your audio; speed, RAM, word-level differences |
 | `sawtak models check` | no | licence gate over the manifest |
 | `sawtak models list` | no | manifest models and what is on disk |
 | `sawtak models plan [--files]` | **small** | what would be downloaded and how big |
@@ -117,6 +118,27 @@ sawtak models verify                            # re-hash everything on disk
 | `sawtak models path ID` | no | folder of an installed model |
 | `sawtak models status` | no | store location, disk use, data used |
 | `sawtak models export/import PATH` | no | copy models between stores |
+
+## Comparing speech engines on your own audio
+
+Leaderboards do not know your voice, your accent or your Linux vocabulary. `asr-bench`
+runs the engines you already have on the **same** recordings and writes `report.md`:
+
+```bash
+sawtak asr-bench sample-21s.wav sample-99s.wav --search /mnt/data/ai --out bench-out
+```
+
+- It converts each file to 16 kHz mono first (what the engines expect).
+- It measures wall time, CPU time and peak RAM for every run, and estimates the speed
+  **without** model loading when you give it a short and a long sample.
+- It shows the transcripts side by side and marks each disagreement as `[[ first <> second ]]`.
+- Put your corrected text next to the audio as `<audio name>.ref.txt` and it also reports
+  word and character error rates. Diacritics, punctuation and alef/ya/ta-marbuta spellings
+  are ignored, so the numbers measure real errors.
+- Useful switches: `--threads 4,8,12`, `--glossary` (a Linux-terms prompt for Whisper),
+  `--audiocpp-backends cpu,vulkan`, `--extra-whisper` and `--extra-audiocpp` for any other flags.
+
+The engines are called as they are; the tool never touches the network.
 
 ## Development
 
