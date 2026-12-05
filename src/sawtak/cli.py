@@ -1,0 +1,293 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The `sawtak` command line.
+
+sawtak doctor                      what can this machine do?
+sawtak models check                is every model in the manifest licence-safe? (offline)
+sawtak models list                 what is on disk
+sawtak models plan [--files]       what WOULD be downloaded, and how big (no download)
+sawtak models fetch                download, after showing the size and asking you
+sawtak models verify               check files on disk against their hashes (offline)
+sawtak models path ID              folder of an installed model (offline)
+sawtak models status               disk use and data-plan bookkeeping (offline)
+sawtak models export DIR / import DIR   copy models to/from a USB disk or NAS (offline)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import __version__, doctor, licences, manifest, netguard
+from .backends import Backend, HFBackend
+from .errors import SawtakError
+from .fetch import GIB, PlanItem, build_plan, run_fetch, sync
+from .store import Store, default_root
+
+
+def make_backend() -> Backend:
+    """The real download source. Tests replace this with a fake."""
+    return HFBackend()
+
+
+def _size(n: int) -> str:
+    return f"{n / GIB:.2f} GiB" if n >= GIB // 10 else f"{n / 1024**2:.1f} MiB"
+
+
+def _table(rows: list[list[str]]) -> str:
+    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    return "\n".join(
+        "  ".join(c.ljust(w) for c, w in zip(r, widths, strict=True)).rstrip() for r in rows
+    )
+
+
+def _store(args: argparse.Namespace) -> Store:
+    return Store(Path(args.models_dir).expanduser() if args.models_dir else default_root())
+
+
+def _load(args: argparse.Namespace):
+    path = Path(args.manifest or os.environ.get("SAWTAK_MANIFEST") or "models.toml")
+    if not path.is_file():
+        raise SawtakError(
+            f"manifest not found: {path} (run from the repo folder or use --manifest)"
+        )
+    return manifest.load_specs(path), manifest.Lock.load(path.with_suffix(".lock.json"))
+
+
+def _chosen(args: argparse.Namespace, specs: list[manifest.ModelSpec]) -> list[manifest.ModelSpec]:
+    chosen = manifest.select(specs, args.ids, args.stage, args.with_optional)
+    if not chosen:
+        raise SawtakError("no models selected (optional models need --with-optional or their id)")
+    return chosen
+
+
+# ---- commands --------------------------------------------------------------------
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    report = doctor.collect(_store(args).root, Path.cwd())
+    if args.json:
+        print(json.dumps(report, indent=2, default=str))
+    else:
+        print(doctor.render(report))
+    return 1 if any(level == "error" for level, _ in doctor.advise(report)) else 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    specs, _ = _load(args)
+    rows = [["ID", "LICENCE", "GATE", "READ BY HAND", "NOTE"]]
+    bad = 0
+    for s in specs:
+        v = licences.check(s.license)
+        bad += not v.ok
+        note = v.reason if not v.ok else ("credit the author" if v.needs_attribution else "")
+        rows.append([s.id, s.license, "pass" if v.ok else "BLOCKED", s.verified or "not yet", note])
+    print(_table(rows))
+    print(f"\n{len(specs) - bad} of {len(specs)} pass the licence gate.")
+    return 1 if bad else 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    specs, lock = _load(args)
+    store = _store(args)
+    rows = [["ID", "STAGE", "ON DISK", "SIZE", "OPTIONAL", "PURPOSE"]]
+    for s in specs:
+        rec = store.find(s.id, lock.revision(s.id))
+        rows.append(
+            [
+                s.id,
+                str(s.stage),
+                "yes" if rec else "no",
+                _size(rec.size_bytes()) if rec else "-",
+                "yes" if s.optional else "",
+                s.purpose,
+            ]
+        )
+    print(_table(rows))
+    return 0
+
+
+def _print_plan(items: list[PlanItem], show_files: bool) -> None:
+    rows = [["ID", "STATUS", "TO DOWNLOAD", "MODEL SIZE", "NOTE"]]
+    for i in items:
+        rows.append(
+            [
+                i.spec.id,
+                i.status.upper() if i.status == "blocked" else i.status,
+                _size(i.need_bytes) if i.status == "download" else "-",
+                _size(i.total_bytes) if i.total_bytes else "-",
+                i.reason,
+            ]
+        )
+    print(_table(rows))
+    if show_files:
+        for i in items:
+            if i.files:
+                print(f"\nFiles for {i.spec.id}  (commit {i.revision[:12]}):")
+                for f in sorted(i.files, key=lambda x: -x.size):
+                    print(f"  {_size(f.size):>10}  {f.path}")
+    credit = [i.spec.id for i in items if i.needs_attribution]
+    if credit:
+        print(f"\nCredit the author in your video description for: {', '.join(credit)}")
+    total = sum(i.need_bytes for i in items if i.status == "download")
+    print(f"\nTotal to download: {_size(total)}")
+
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    specs, lock = _load(args)
+    items = build_plan(_chosen(args, specs), _store(args), make_backend(), lock)
+    _print_plan(items, args.files)
+    return 2 if any(i.status == "blocked" for i in items) else 0
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    specs, lock = _load(args)
+    store, backend = _store(args), make_backend()
+    items = build_plan(_chosen(args, specs), store, backend, lock)
+    _print_plan(items, False)
+    blocked = [i for i in items if i.status == "blocked"]
+    if blocked:
+        print("\nNothing was downloaded: fix the blocked entries first.", file=sys.stderr)
+        return 2
+    need = sum(i.need_bytes for i in items if i.status == "download")
+    if need == 0:
+        lock.save()  # records anything we adopted from a shared disk
+        print("\nEverything is already on disk. No network was used.")
+        return 0
+    if args.max_gb is not None and need > args.max_gb * GIB:
+        raise SawtakError(
+            f"{_size(need)} is more than your --max-gb {args.max_gb} limit; nothing downloaded"
+        )
+    if not args.yes:
+        if not sys.stdin.isatty():
+            raise SawtakError("this would download data; add --yes to confirm")
+        if input(f"\nDownload {_size(need)} now? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("Cancelled. Nothing was downloaded.")
+            return 0
+    count = run_fetch(items, store, backend, lock)
+    print(f"\nFetched {count} model(s) into {store.root}")
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    store = _store(args)
+    recs = [r for r in store.installed() if not args.ids or r.id in args.ids]
+    if not recs:
+        raise SawtakError("no installed models to verify")
+    failed = 0
+    for rec in recs:
+        problems = store.verify(rec, quick=args.quick)
+        failed += bool(problems)
+        print(f"{rec.id}@{rec.revision[:12]}: " + ("OK" if not problems else "; ".join(problems)))
+    return 1 if failed else 0
+
+
+def cmd_path(args: argparse.Namespace) -> int:
+    _, lock = _load(args)
+    store = _store(args)
+    pinned = lock.revision(args.id)
+    rev = pinned if pinned and store.find(args.id, pinned) else None
+    print(store.resolve(args.id, rev))
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    store = _store(args)
+    recs = store.installed()
+    print(f"Store      : {store.root}")
+    print(f"Models     : {len(recs)} installed, {_size(sum(r.size_bytes() for r in recs))} on disk")
+    print(f"Free space : {_size(store.free_bytes())}")
+    print(f"Downloaded : about {_size(store.downloaded_total())} through this store, ever")
+    state = "ON" if netguard.was_locked_at_start() else "off (only 'models fetch' may download)"
+    print(f"Net lock   : {state} in your environment")
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    n = sync(_store(args), Store(Path(args.path)), args.ids or None, args.quick)
+    print(f"Copied {n} model(s) to {args.path}")
+    return 0
+
+
+def cmd_import(args: argparse.Namespace) -> int:
+    n = sync(Store(Path(args.path)), _store(args), args.ids or None, args.quick)
+    print(f"Copied {n} model(s) from {args.path}")
+    return 0
+
+
+# ---- argument parsing ------------------------------------------------------------
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="sawtak", description="Arabic video -> English dub, locally.")
+    p.add_argument("--version", action="version", version=f"sawtak {__version__}")
+    p.add_argument(
+        "--models-dir",
+        help="model store folder (default: $SAWTAK_MODELS or ~/.local/share/sawtak/models)",
+    )
+    sub = p.add_subparsers(dest="command", required=True)
+
+    d = sub.add_parser("doctor", help="check this machine")
+    d.add_argument("--json", action="store_true", help="print the report as JSON")
+    d.set_defaults(func=cmd_doctor, network=False)
+
+    m = sub.add_parser("models", help="manage the model store").add_subparsers(
+        dest="action", required=True
+    )
+
+    def add(name: str, func, helptext: str, network: bool = False):
+        sp = m.add_parser(name, help=helptext)
+        sp.add_argument("--manifest", help="path to models.toml (default: ./models.toml)")
+        sp.set_defaults(func=func, network=network)
+        return sp
+
+    def selectors(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("ids", nargs="*", help="model ids (default: everything up to --stage)")
+        sp.add_argument("--stage", type=int, help="only models needed up to this pipeline stage")
+        sp.add_argument(
+            "--with-optional", action="store_true", help="include optional (bake-off) models"
+        )
+
+    add("check", cmd_check, "licence gate over the manifest (offline)")
+    add("list", cmd_list, "list manifest models and what is on disk")
+    pl = add("plan", cmd_plan, "show what would be downloaded (no download)", network=True)
+    selectors(pl)
+    pl.add_argument("--files", action="store_true", help="list every file and its size")
+    ft = add("fetch", cmd_fetch, "download models (asks first)", network=True)
+    selectors(ft)
+    ft.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    ft.add_argument("--max-gb", type=float, help="refuse if the download is bigger than this")
+    vf = add("verify", cmd_verify, "re-check files on disk (offline)")
+    vf.add_argument("ids", nargs="*")
+    vf.add_argument("--quick", action="store_true", help="check sizes only, skip hashing")
+    pa = add("path", cmd_path, "print the folder of an installed model (offline)")
+    pa.add_argument("id")
+    add("status", cmd_status, "store location, disk use, data-plan bookkeeping (offline)")
+    ex = add("export", cmd_export, "copy models to another store, e.g. a USB disk (offline)")
+    ex.add_argument("path")
+    ex.add_argument("ids", nargs="*")
+    ex.add_argument("--quick", action="store_true")
+    im = add("import", cmd_import, "copy models in from another store (offline)")
+    im.add_argument("path")
+    im.add_argument("ids", nargs="*")
+    im.add_argument("--quick", action="store_true")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if not args.network:  # only plan/fetch may ever use the network
+        netguard.lock_network()
+    try:
+        return args.func(args)
+    except SawtakError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(
+            "\ninterrupted. Downloads resume where they stopped if you run the same command.",
+            file=sys.stderr,
+        )
+        return 130
