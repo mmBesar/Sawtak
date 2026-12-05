@@ -30,6 +30,11 @@ jobs:
       - name: Install
         run: pip install -e '.[dev]'
 
+      # ffmpeg is needed by the tests (audio conversion) and by the doctor check,
+      # and the bare runner does not have it.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       # Style and obvious mistakes.
       - name: Lint
         run: ruff check .
@@ -42,11 +47,6 @@ jobs:
       # Unit tests.
       - name: Tests
         run: pytest -q
-
-      # The hardware check reports a missing ffmpeg as an error (every stage needs it),
-      # so install it first, exactly as a real machine would have it.
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       # The hardware check must run cleanly on a real machine.
       - name: Doctor smoke test
