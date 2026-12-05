@@ -1,0 +1,84 @@
+# models.toml: the ONLY list of models Sawtak may ever download.
+#
+# Rules (your channel is monetized, and your internet is limited):
+#   1. A model must have a commercial-friendly licence (see src/sawtak/licences.py).
+#   2. 'license' is what we EXPECT. At download time Sawtak compares it with the
+#      licence shown on the model page and refuses on any mismatch.
+#   3. 'verified' is the date a human read the licence on 'license_source'.
+#      Empty means "not read by hand yet". It is then checked live at download time.
+#   4. 'include' / 'exclude' keep us from downloading duplicate formats
+#      (old .bin copies, fp32 copies, ONNX copies...). Check them with:
+#          sawtak models plan --files
+#      which lists every file and its size BEFORE anything is downloaded.
+#   5. 'optional' models (bake-off candidates) are skipped unless you ask for them.
+#
+# The include/exclude patterns below are provisional: they were written without
+# seeing each repo's file list. Confirm them with `plan --files` on first use.
+
+# ---------------------------------------------------------------- Stage 1: Arabic ASR
+
+[[model]]
+id = "asr-qwencleo"
+repo = "mohammedaly22/QwenCleo-ASR"
+purpose = "Egyptian Arabic + Arabic/English code-switching speech recognition (lead candidate)"
+license = "Apache-2.0"
+license_source = "https://huggingface.co/mohammedaly22/QwenCleo-ASR"
+verified = "2026-12-05"
+stage = 1
+exclude = ["assets/*", "*.png", "*.jpg"]
+notes = "Fine-tuned from Qwen3-ASR-1.7B. The weights licence is Apache-2.0, but the card does not name its training data sources; it only says 'hundreds of hours of Egyptian podcast speech'."
+
+[[model]]
+id = "asr-whisper-large-v3"
+repo = "openai/whisper-large-v3"
+purpose = "Baseline for the Arabic ASR bake-off (compare against QwenCleo on YOUR audio)"
+license = "Apache-2.0"
+license_source = "https://huggingface.co/openai/whisper-large-v3"
+verified = ""
+stage = 1
+optional = true
+exclude = ["*.bin", "*.msgpack", "*.h5", "*.onnx", "onnx/*", "*fp32*", "flax_*", "tf_*"]
+notes = "Optional: about 3 GB extra. Only fetch it if you want the baseline comparison."
+
+# ---------------------------------------------------------------- Stage 5: voice (English TTS with cloning)
+
+[[model]]
+id = "tts-qwen3-base-1.7b"
+repo = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+purpose = "Zero-shot voice cloning TTS, English output in your voice (lead candidate)"
+license = "Apache-2.0"
+license_source = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+verified = ""
+stage = 5
+
+[[model]]
+id = "tts-qwen3-tokenizer"
+repo = "Qwen/Qwen3-TTS-Tokenizer-12Hz"
+purpose = "Audio tokenizer that the Qwen3-TTS models need"
+license = "Apache-2.0"
+license_source = "https://huggingface.co/Qwen/Qwen3-TTS-Tokenizer-12Hz"
+verified = ""
+stage = 5
+
+[[model]]
+id = "tts-qwen3-base-0.6b"
+repo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+purpose = "Smaller Qwen3-TTS cloning model: faster on CPU, probably less natural"
+license = "Apache-2.0"
+license_source = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+verified = ""
+stage = 5
+optional = true
+
+[[model]]
+id = "tts-chatterbox"
+repo = "ResembleAI/chatterbox"
+purpose = "Backup voice-cloning TTS for the Stage 5 listening test (MIT; outputs carry an inaudible watermark)"
+license = "MIT"
+license_source = "https://github.com/resemble-ai/chatterbox"
+verified = ""
+stage = 5
+optional = true
+
+# Stage 3 (translation) has no entry yet: the model is chosen after we test
+# candidates, and its licence must pass the same gate.
