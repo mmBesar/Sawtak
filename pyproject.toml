@@ -1,0 +1,42 @@
+# Sawtak build and tool settings.
+# Core has NO runtime dependencies on purpose: the model manager and the
+# hardware check must work on a bare system. The Hugging Face client is an
+# optional extra, only needed on the machine that actually downloads models.
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sawtak"
+version = "0.0.1"
+description = "Egyptian Arabic video -> Arabic subtitles -> English subtitles -> English dub in your own voice. Local, offline-first, commercially safe models only."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "mmbesar" }]
+dependencies = []
+
+[project.optional-dependencies]
+# Needed only to download models (sawtak models plan/fetch).
+hf = ["huggingface_hub>=0.24"]
+# Needed only for development.
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+sawtak = "sawtak.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sawtak"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

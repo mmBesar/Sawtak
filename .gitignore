@@ -1,0 +1,23 @@
+# Python junk
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Model weights must NEVER be committed. They live in the shared model store
+# (see SAWTAK_MODELS), not in the repo.
+models/
+*.safetensors
+*.gguf
+*.onnx
+*.bin
+
+# Working files for a dubbing job
+work/
+*.wav
+*.mp4
+*.mkv

@@ -1,0 +1,132 @@
+<div align="center">
+
+# 🎙️ Sawtak — صوتك
+
+**Egyptian-Arabic video → Arabic subtitles → English subtitles → English dub in *your own* voice.**
+Local. Offline-first. Commercially-safe models only.
+
+![status](https://img.shields.io/badge/status-heavy%20development-orange)
+![licence](https://img.shields.io/badge/licence-AGPL--3.0--or--later-blue)
+![models](https://img.shields.io/badge/models-commercial--safe%20only-green)
+![python](https://img.shields.io/badge/python-3.11%2B-informational)
+
+</div>
+
+> **Heads-up:** this is a **personal project under heavy development**, made with the
+> help of AI ([Claude](https://claude.ai)). It exists to dub one YouTube channel well.
+> Things will change, break and be rewritten. Nothing here is a finished product yet.
+
+---
+
+## What it is
+
+A pipeline for turning a Linux YouTube video spoken in Egyptian Arabic into:
+
+1. an accurate **Arabic subtitle** file, then a human **audit** step,
+2. an accurate **English subtitle** file, then a human **audit** step,
+3. an **English audio dub** in a voice cloned from the channel owner's own voice.
+
+Every stage produces a real file you can open, and every stage can be stopped, checked
+and resumed. It is built to run on a small ARM board (Orange Pi 6, 16 GB) as an
+overnight batch job, and on any other Linux machine.
+
+## Design promises
+
+| Promise | How it is kept |
+|---|---|
+| **Your internet is precious** | Only `sawtak models fetch` may use the network, and it shows the exact size first and asks. Every other command runs with a network lock on. |
+| **Download once, use everywhere** | One shared model store (a plain folder). Point every machine and container at it with `SAWTAK_MODELS`, or copy it with `export`/`import` (no internet). A pinned lock file lets a second machine recognise models it already has. |
+| **Never download twice** | Interrupted downloads resume. Models already on disk cost zero network. Duplicate formats (old `.bin`, fp32, ONNX copies) are skipped by pattern. |
+| **No licence surprises** | Every model must pass a strict licence gate (see below) *and* match the licence shown on its model page at download time. |
+| **Nothing half-installed** | A model only appears in the store after every file was downloaded, size-checked and hashed. |
+
+## Licence policy for models
+
+The channel is monetized, so a model is allowed **only** if its licence is on a short
+allowlist: Apache-2.0, MIT, BSD-2/3-Clause, ISC, MPL-2.0, CC0-1.0, CC-BY-4.0, Unlicense.
+Non-commercial, custom, "other" and unknown licences are **blocked** until a human reads them.
+
+`models.toml` is the only list of models Sawtak may download. For each entry:
+
+- `license` is what we expect; at download time it is compared with the model page and any
+  mismatch blocks the download;
+- `verified` is the date a human read the licence (empty = not yet, so the live check decides);
+- the licence text and model card are saved next to the weights as proof of what applied
+  on the day of download.
+
+This is a safety net, **not legal advice**. Also check YouTube's current rules on
+synthetic or altered audio before publishing a dub.
+
+## Status
+
+| Stage | What you get | State |
+|---|---|---|
+| **0 · Foundation** | `doctor` hardware check, licence-gated model store | 🚧 step 0.1 (this) |
+| 1 · Arabic transcription | `video.ar.srt` / `.vtt` | planned |
+| 2 · Arabic audit | web editor, approved SRT, glossary | planned |
+| 3 · Translation | `video.en.srt` | planned |
+| 4 · English audit | approved English SRT | planned |
+| 5 · Your voice | cloned-voice listening test, chosen TTS | planned |
+| 6 · Full dub | finished dubbed MP4 | planned |
+
+Candidate models (all Apache-2.0 or MIT as far as we know; see `models.toml` for the
+current verification state): **QwenCleo-ASR** for Egyptian-Arabic speech recognition,
+**Qwen3-TTS** for voice cloning, with Whisper and Chatterbox as optional bake-off baselines.
+The final choice is made by listening to and reading results on *real channel audio*,
+not by leaderboards.
+
+## Quick start
+
+```bash
+git clone git@github.com:mmBesar/sawtak.git
+cd sawtak
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e '.[hf]'        # the [hf] extra is only needed where models are downloaded
+
+sawtak doctor                 # what can this machine do?  (offline)
+sawtak models check           # is every model licence-safe? (offline)
+sawtak models plan --stage 1 --files   # what WOULD be downloaded, file by file (no download)
+sawtak models fetch --stage 1          # shows the size, asks, then downloads
+sawtak models status          # disk use and how much data has been used so far
+```
+
+Put the model store on a big disk (an NVMe, or a NAS share) **before** the first fetch:
+
+```bash
+export SAWTAK_MODELS=/srv/models/sawtak
+```
+
+### Sharing models between machines (no internet)
+
+```bash
+sawtak models export /media/usb/sawtak-models   # copy to a USB disk
+sawtak models import /media/usb/sawtak-models   # copy in on another machine (verified)
+sawtak models verify                            # re-hash everything on disk
+```
+
+### Commands
+
+| Command | Network | What it does |
+|---|---|---|
+| `sawtak doctor [--json]` | no | CPU, RAM, swap, disk, ffmpeg, GPU/compute devices, plain-language findings |
+| `sawtak models check` | no | licence gate over the manifest |
+| `sawtak models list` | no | manifest models and what is on disk |
+| `sawtak models plan [--files]` | **small** | what would be downloaded and how big |
+| `sawtak models fetch [--yes] [--max-gb N]` | **yes** | download, verify, pin |
+| `sawtak models verify [--quick]` | no | re-check files against their hashes |
+| `sawtak models path ID` | no | folder of an installed model |
+| `sawtak models status` | no | store location, disk use, data used |
+| `sawtak models export/import PATH` | no | copy models between stores |
+
+## Development
+
+```bash
+pip install -e '.[dev]'
+ruff check . && pytest
+```
+
+Tests never touch the internet (a fake download backend is used).
+
+## Licence
+
+[AGPL-3.0-or-later](LICENSE). Models downloaded by Sawtak keep their own licences.
