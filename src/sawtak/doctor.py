@@ -26,6 +26,7 @@ ARM_PARTS = {
     "0xd0b": "Cortex-A76",
     "0xd46": "Cortex-A510",
     "0xd47": "Cortex-A710",
+    "0xd49": "Neoverse-N2",
     "0xd4d": "Cortex-A715",
     "0xd80": "Cortex-A520",
     "0xd81": "Cortex-A720",

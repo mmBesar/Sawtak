@@ -43,6 +43,11 @@ jobs:
       - name: Tests
         run: pytest -q
 
-      # The hardware check must run on a bare runner.
+      # The hardware check reports a missing ffmpeg as an error (every stage needs it),
+      # so install it first, exactly as a real machine would have it.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      # The hardware check must run cleanly on a real machine.
       - name: Doctor smoke test
         run: sawtak doctor

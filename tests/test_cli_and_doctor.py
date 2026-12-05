@@ -129,6 +129,11 @@ def test_parse_arm_cpu():
     assert cpu["model"] is None
 
 
+def test_parse_neoverse_n2_cpu():
+    cpu = doctor.parse_cpu("CPU part\t: 0xd49\nCPU part\t: 0xd49\n", 2)
+    assert cpu["arm_cores"] == {"Neoverse-N2": 2}
+
+
 def test_parse_x86_cpu():
     cpu = doctor.parse_cpu("model name\t: Intel(R) N95\nmodel name\t: Intel(R) N95\n", 4)
     assert cpu["model"] == "Intel(R) N95"
