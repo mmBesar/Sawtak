@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import shlex
 import shutil
 import subprocess
@@ -55,16 +56,34 @@ def _walk(roots: list[Path], max_depth: int):
             yield Path(dirpath), filenames
 
 
+# ELF "machine" numbers of the CPU types we may meet.
+_ELF_MACHINES = {"x86_64": 62, "amd64": 62, "aarch64": 183, "arm64": 183, "riscv64": 243}
+
+
+def runs_on_this_machine(path: Path) -> bool:
+    """False for a program built for another CPU type (an x86 build on an ARM board)."""
+    want = _ELF_MACHINES.get(platform.machine().lower())
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(20)
+    except OSError:
+        return False
+    if want is None or len(head) < 20 or head[:4] != bytes([0x7F]) + b"ELF":
+        return True  # a script, or a CPU type we do not know: let the system decide
+    order = "little" if head[5] == 1 else "big"
+    return int.from_bytes(head[18:20], order) == want
+
+
 def find_binary(names: list[str], roots: list[Path], max_depth: int = 6) -> Path | None:
-    """An executable on PATH, or inside the given folders."""
+    """A program that can run HERE, on PATH or inside the given folders."""
     for name in names:
         found = shutil.which(name)
-        if found:
+        if found and runs_on_this_machine(Path(found)):
             return Path(found)
     for folder, files in _walk(roots, max_depth):
         for name in names:
             candidate = folder / name
-            if name in files and os.access(candidate, os.X_OK):
+            if name in files and os.access(candidate, os.X_OK) and runs_on_this_machine(candidate):
                 return candidate
     return None
 
@@ -199,6 +218,28 @@ def audiocpp_variants(
     return variants
 
 
+# audio.cpp prints a few "key=value" status lines before the transcript.
+_HEADER_KEYS = ("family=", "task=", "mode=", "backend=", "model=", "text_output=")
+
+
+def strip_audiocpp_header(stdout: str) -> str:
+    """Keep only the transcript from audio.cpp's stdout.
+
+    Header lines look like `family=qwen3_asr`; `text_output=<text>` carries the transcript
+    itself on the same line, so we keep what follows the `=`.
+    """
+    kept: list[str] = []
+    for line in stdout.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("text_output="):
+            stripped = stripped[len("text_output=") :]
+        elif stripped.startswith(_HEADER_KEYS):
+            continue
+        if stripped:
+            kept.append(stripped)
+    return "\n".join(kept).strip()
+
+
 # ---- running the whole comparison -----------------------------------------------
 
 
@@ -213,6 +254,7 @@ class RunResult:
     peak_rss: int
     text: str
     error: str = ""
+    command: str = ""  # the exact command line that was run
 
 
 def run_bench(
@@ -233,7 +275,9 @@ def run_bench(
             raw.mkdir(parents=True, exist_ok=True)
             prefix = raw / f"{sample.stem}.{variant.name}"
             log(f"  {sample.stem}  [{variant.name}]  running ...")
-            m = run_measured(variant.build(wav, prefix), timeout)
+            argv = variant.build(wav, prefix)
+            command = shlex.join(argv)
+            m = run_measured(argv, timeout)
             (raw / f"{prefix.name}.stdout.txt").write_text(m.stdout, encoding="utf-8")
             (raw / f"{prefix.name}.stderr.txt").write_text(m.stderr, encoding="utf-8")
             if variant.text_in_file:
@@ -242,7 +286,7 @@ def run_bench(
                 except OSError:
                     text = ""
             else:
-                text = m.stdout.strip()
+                text = strip_audiocpp_header(m.stdout)
             ok = m.returncode == 0 and bool(text)
             error = ""
             if not ok:
@@ -250,10 +294,13 @@ def run_bench(
                 reason = "timed out" if m.timed_out else f"exit code {m.returncode}"
                 error = f"{reason}{'' if text else ', no transcript'}\n{tail}".strip()
             results.append(RunResult(sample.stem, variant.name, seconds, ok, m.seconds,
-                                     m.cpu_seconds, m.peak_rss, text, error))  # fmt: skip
+                                     m.cpu_seconds, m.peak_rss, text, error, command))  # fmt: skip
             log(
                 f"  {sample.stem}  [{variant.name}]  {'ok' if ok else 'FAILED'} in {m.seconds:.1f}s"
             )
+            if not ok:  # show why right away, not only in the report
+                log("    reason: " + (error.replace("\n", "\n            ") or "unknown"))
+                log(f"    command: {command}")
     return results, durations
 
 
@@ -370,7 +417,8 @@ def render_report(
     if failed:
         out += ["## Failures", ""]
         for r in failed:
-            out += [f"### {r.sample} / {r.variant}", "", "```", r.error or "no details", "```", ""]
+            out += [f"### {r.sample} / {r.variant}", "", "```", r.error or "no details"]
+            out += [f"command: {r.command}", "```", ""] if r.command else ["```", ""]
     return "\n".join(out)
 
 
@@ -400,6 +448,7 @@ def run(
     extra_audiocpp: str,
     timeout: float | None,
     ref_dir: Path | None,
+    only: str = "both",
     log: Callable[[str], None] = print,
 ) -> Path:
     """Find the engines, run them, write report.md and results.json. Returns the report path."""
@@ -418,12 +467,18 @@ def run(
 
     prompts = [("", "")] + ([("+glossary", GLOSSARY)] if glossary else [])
     variants: list[Variant] = []
-    if wbin and wmodel:
+    if only == "qwencleo":
+        pass  # whisper was not asked for
+    elif wbin and wmodel:
+        log(f"whisper program: {wbin}\nwhisper model:   {wmodel}")
         variants += whisper_variants(wbin, wmodel, threads, prompts, shlex.split(extra_whisper))
     else:
         log(f"skipping whisper: program={wbin or 'NOT FOUND (use --whisper-bin)'}, "
             f"model={wmodel or 'NOT FOUND (use --whisper-model)'}")  # fmt: skip
-    if abin and cleo:
+    if only == "whisper":
+        pass  # QwenCleo was not asked for
+    elif abin and cleo:
+        log(f"audio.cpp program: {abin}\nQwenCleo folder:   {cleo}")
         variants += audiocpp_variants(abin, cleo, backends, shlex.split(extra_audiocpp))
     else:
         log(f"skipping QwenCleo: audiocpp_cli={abin or 'NOT FOUND (use --audiocpp-bin)'}, "

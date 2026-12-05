@@ -225,3 +225,45 @@ def test_cli_command_end_to_end(tmp_path, wav, fake_whisper, fake_audiocpp, caps
     assert code == 0
     assert "Report written" in capsys.readouterr().out
     assert (tmp_path / "o" / "report.md").is_file()
+
+
+# ---- robustness fixes ----------------------------------------------------------
+
+
+def test_audiocpp_header_lines_are_stripped_from_the_transcript():
+    out = "family=qwen3_asr\ntask=asr\nmode=offline\ntext_output=مرحبا بكم\n"
+    assert asrbench.strip_audiocpp_header(out) == "مرحبا بكم"
+    # Plain transcripts (no header) pass through unchanged.
+    assert asrbench.strip_audiocpp_header("hello\nworld\n") == "hello\nworld"
+
+
+def test_a_program_built_for_another_cpu_is_not_chosen(tmp_path):
+    # A fake ELF file whose machine field says "some other architecture".
+    other = 62 if _machine() == 183 else 183
+    fake = tmp_path / "whisper-cli"
+    head = bytearray(64)
+    head[:4] = bytes([0x7F]) + b"ELF"
+    head[5] = 1  # little endian
+    head[18:20] = other.to_bytes(2, "little")
+    fake.write_bytes(bytes(head))
+    fake.chmod(0o755)
+    assert not asrbench.runs_on_this_machine(fake)
+    assert asrbench.find_binary(["whisper-cli"], [tmp_path]) is None
+
+
+def test_scripts_still_count_as_runnable(fake_whisper):
+    assert asrbench.runs_on_this_machine(fake_whisper)
+
+
+def test_failure_keeps_the_exact_command(tmp_path, wav, fake_whisper):
+    broken = make_script(tmp_path / "broken", "import sys\nsys.exit(3)\n")
+    run_all(tmp_path, wav, fake_whisper, broken)
+    data = json.loads((tmp_path / "out" / "results.json").read_text(encoding="utf-8"))
+    bad = [r for r in data if not r["ok"]][0]
+    assert "broken" in bad["command"] and "exit code 3" in bad["error"]
+
+
+def _machine() -> int:
+    import platform
+
+    return {"x86_64": 62, "aarch64": 183, "arm64": 183}.get(platform.machine(), 0)

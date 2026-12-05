@@ -233,6 +233,7 @@ def cmd_asr_bench(args: argparse.Namespace) -> int:
         extra_audiocpp=args.extra_audiocpp,
         timeout=args.timeout,
         ref_dir=Path(args.ref_dir) if args.ref_dir else None,
+        only=args.only,
     )
     print(f"\nReport written to {report}")
     return 0
@@ -283,6 +284,12 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--extra-audiocpp", default="", help="extra arguments for audiocpp_cli (quoted)")
     b.add_argument("--timeout", type=float, default=3600, help="seconds before one run is stopped")
     b.add_argument("--ref-dir", help="folder with <audio name>.ref.txt corrected transcripts")
+    b.add_argument(
+        "--only",
+        choices=["both", "whisper", "qwencleo"],
+        default="both",
+        help="run just one engine",
+    )
     b.set_defaults(func=cmd_asr_bench, network=False)
 
     m = sub.add_parser("models", help="manage the model store").add_subparsers(

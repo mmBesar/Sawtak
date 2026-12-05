@@ -21,3 +21,7 @@ work/
 *.wav
 *.mp4
 *.mkv
+
+# Output folders of asr-bench
+bench*/
+asr-bench-out/
