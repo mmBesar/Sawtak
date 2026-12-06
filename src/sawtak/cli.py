@@ -22,7 +22,17 @@ import sys
 import threading
 from pathlib import Path
 
-from . import __version__, asrbench, doctor, licences, manifest, netguard, server, transcribe
+from . import (
+    __version__,
+    asrbench,
+    doctor,
+    licences,
+    manifest,
+    modelscan,
+    netguard,
+    server,
+    transcribe,
+)
 from . import settings as settings_mod
 from .backends import Backend, HFBackend
 from .errors import SawtakError
@@ -311,6 +321,26 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_models_scan(args: argparse.Namespace) -> int:
+    """List the models found in your folders, with role, size and licence state."""
+    home = Path(args.home) if args.home else default_home()
+    folders = list(args.dir) + settings_mod.load(home).model_dirs
+    folders += [s for s in os.environ.get("SAWTAK_SEARCH", "").split(os.pathsep) if s]
+    if not folders:
+        raise SawtakError("no folders: use --dir FOLDER, or add model folders in the web Settings")
+    found = modelscan.scan(folders)
+    if not found:
+        print("no models found in:", ", ".join(folders))
+        return 0
+    marks = {"verified": "OK ", "declared": "OK*", "unverified": "?  ", "custom": "!  "}
+    print("licence: OK verified, OK* stated in the file, ? unknown (check the page), ! own terms\n")
+    for m in found:
+        lic = m.licence
+        print(f"{marks.get(lic['state'], '?  ')} {m.role:6} {m.size / 2**30:6.2f} GiB  {m.name}")
+        print(f"      {m.detail}   {lic['spdx'] or 'licence unknown'}   {m.path}")
+    return 0
+
+
 def _engine_options(sp: argparse.ArgumentParser) -> None:
     """Options shared by every command that runs the speech engine."""
     sp.add_argument("--home", help="where jobs and the dictionary live (default: $SAWTAK_HOME)")
@@ -423,6 +453,9 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--quick", action="store_true", help="check sizes only, skip hashing")
     pa = add("path", cmd_path, "print the folder of an installed model (offline)")
     pa.add_argument("id")
+    sc = add("scan", cmd_models_scan, "list models found in folders, with licence state (offline)")
+    sc.add_argument("--dir", action="append", default=[], help="folder to scan (repeatable)")
+    sc.add_argument("--home", help="where Sawtak keeps its settings")
     add("status", cmd_status, "store location, disk use, data-plan bookkeeping (offline)")
     ex = add("export", cmd_export, "copy models to another store, e.g. a USB disk (offline)")
     ex.add_argument("path")

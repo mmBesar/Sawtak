@@ -80,6 +80,7 @@ class JobStore:
             "media": "",
             "duration": 0.0,
             "eta_seconds": None,
+            "pinned": False,  # a pinned job is never removed by cleanup
             "preview": "",  # "", "building", "ready" or "failed": the browser-playable copy
             "steps": [
                 {"key": k, "label": label, "status": "pending", "pct": None, "note": ""}

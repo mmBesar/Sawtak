@@ -136,6 +136,12 @@ Your **term dictionary** (`terms.txt`, in `$SAWTAK_HOME`) fixes English words th
 spells wrongly. Every change it makes is highlighted in the audit editor and can be undone,
 and words you fix by hand are offered as new dictionary rules.
 
+### Choosing models, subtitle look, and your files
+
+- **Models:** Settings → add the folders where your models live (one per line) and press *Scan*. Sawtak only looks, it never copies or downloads. Pick the transcription model, the voice-detection model and (for stage 2) the translation model from dropdowns, each with a licence badge. Unverified or custom licences need one confirm click. From the shell: `sawtak models scan`.
+- **Subtitle look in the player:** the *Aa* button sets size, colour, weight, shadow, background and height; it works in fullscreen too (F or double-click). Saved on the server, so every browser agrees.
+- **Files:** the *Files* button shows where everything is saved (`$SAWTAK_HOME`, default `~/.local/share/sawtak`), disk use per video, and lets you pin a video, remove its temporary audio, preview or original, or delete it. *Clean up* previews exactly what would go (failed jobs, older than N days, temporary files, originals) before you confirm. Pinned and running jobs are never touched. Optional: delete finished jobs automatically after N days, and copy every finished SRT to a folder of your choice.
+
 ## Comparing speech engines on your own audio
 
 Leaderboards do not know your voice, your accent or your Linux vocabulary. `asr-bench`

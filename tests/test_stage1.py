@@ -391,3 +391,273 @@ def test_a_preview_is_made_and_served_for_an_unplayable_video(tmp_path, engines)
     ok = add_media(store, _make_video(tmp_path / "ok.mp4", "libx264"))
     make_preview(store, ok)
     assert store.get(ok)["preview"] == ""
+
+
+# ---- finding and choosing models ---------------------------------------------
+
+
+def _gguf(path, size=0, **general):
+    """A tiny GGUF file: header with general.* entries, padded to `size` bytes."""
+    import struct
+
+    def s(text):
+        raw = text.encode()
+        return struct.pack("<Q", len(raw)) + raw
+
+    body = b""
+    for key, value in general.items():
+        body += s(f"general.{key}") + struct.pack("<I", 8) + s(value)
+    data = b"GGUF" + struct.pack("<IQQ", 3, 0, len(general)) + body
+    data += s("llama.context_length") + struct.pack("<I", 4) + struct.pack("<I", 4096)
+    path.write_bytes(data.ljust(size, b"\0"))
+    return path
+
+
+def test_scan_finds_models_sorts_them_and_hides_helper_files(tmp_path):
+    from sawtak import modelscan
+
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "ggml-large-v3-turbo.bin").write_bytes(b"lmgg" + b"\0" * 6_000_000)
+    (models / "ggml-silero-v6.2.0.bin").write_bytes(b"lmgg" + b"\0" * 6_000_000)
+    (models / "for-tests-ggml-tiny.bin").write_bytes(b"x" * 6_000_000)  # whisper.cpp test file
+    _gguf(models / "google_gemma-4-E4B-it-Q6_K.gguf", architecture="gemma4", size_label="E4B")
+    _gguf(models / "mmproj-gemma.gguf", architecture="clip")  # vision helper: hidden
+    _gguf(models / "mtp-gemma-4-E2B-it.gguf", architecture="gemma4")  # draft helper: hidden
+    _gguf(models / "mystery-7B-Q4_K_M.gguf", architecture="llama")
+    (models / "notes.txt").write_text("not a model")
+
+    found = {m.name: m for m in modelscan.scan([models])}
+    assert set(found) == {
+        "ggml-large-v3-turbo.bin", "ggml-silero-v6.2.0.bin",
+        "google_gemma-4-E4B-it-Q6_K.gguf", "mystery-7B-Q4_K_M.gguf",
+    }  # fmt: skip
+    assert found["ggml-large-v3-turbo.bin"].role == "speech"
+    assert found["ggml-silero-v6.2.0.bin"].role == "vad"
+    gemma = found["google_gemma-4-E4B-it-Q6_K.gguf"]
+    assert gemma.role == "llm" and gemma.licence["state"] == "verified"
+    assert "gemma4" in gemma.detail and "Q6_K" in gemma.detail
+    assert found["mystery-7B-Q4_K_M.gguf"].licence["state"] == "unverified"
+
+
+def test_licence_states():
+    from sawtak.modelscan import licence_for
+
+    assert licence_for("gemma3-4B-Q4_K_M.gguf", {})["state"] == "custom"
+    assert licence_for("gemma-4-E2B-it.gguf", {})["state"] == "verified"
+    assert licence_for("Qwen_Qwen3-8B-Q4_K_M.gguf", {})["state"] == "verified"
+    assert licence_for("NVIDIA-Nemotron-3-Nano.gguf", {})["state"] == "custom"
+    # unknown name: the file's own licence line decides
+    assert licence_for("new-model.gguf", {"general.license": "mit"})["state"] == "declared"
+    assert licence_for("new-model.gguf", {"general.license": "cc-by-nc-4.0"})["state"] == "custom"
+    assert licence_for("new-model.gguf", {})["state"] == "unverified"
+
+
+def test_default_pick_prefers_verified_and_known_good_names(tmp_path):
+    from sawtak import modelscan
+
+    (tmp_path / "ggml-large-v3-turbo.bin").write_bytes(b"lmgg" + b"\0" * 6_000_000)
+    (tmp_path / "ggml-small.bin").write_bytes(b"lmgg" + b"\0" * 6_000_000)
+    pick = modelscan.default_pick(modelscan.scan([tmp_path]), "speech")
+    assert pick.name == "ggml-large-v3-turbo.bin"
+    assert modelscan.default_pick([], "llm") is None
+
+
+def test_a_job_uses_the_model_you_chose_and_records_it(tmp_path, wav, engines):
+    from sawtak import settings
+
+    models = tmp_path / "m"
+    models.mkdir()
+    for name in ("ggml-large-v3-turbo.bin", "ggml-small.bin"):
+        (models / name).write_bytes(b"lmgg" + b"\0" * 6_000_000)
+    engines.whisper_model = None  # nothing given on the command line
+    store = JobStore(tmp_path / "home")
+    settings.save(
+        store.home, {"model_dirs": [str(models)], "whisper_model": str(models / "ggml-small.bin")}
+    )
+    job_id = add_media(store, wav)
+    run_job(store, job_id, engines)
+    job = store.get(job_id)
+    assert job["status"] == "done" and job["models"]["whisper"] == "ggml-small.bin"
+    assert "ggml-small.bin" in (store.dir(job_id) / "ar.raw.args").read_text()
+
+
+def test_without_any_model_the_error_tells_you_what_to_do(tmp_path, wav, engines):
+    engines.whisper_model = None
+    store = JobStore(tmp_path / "home")
+    job_id = add_media(store, wav)
+    run_job(store, job_id, engines)
+    job = store.get(job_id)
+    assert job["status"] == "error" and "Settings" in job["error"]
+
+
+def test_models_over_the_web(tmp_path, engines):
+    models = tmp_path / "m"
+    models.mkdir()
+    (models / "ggml-large-v3-turbo.bin").write_bytes(b"lmgg" + b"\0" * 6_000_000)
+    httpd, base, _app = start_in_thread(tmp_path / "home", lambda: engines)
+    try:
+        _call(base + "/api/settings", json.dumps({"model_dirs": [str(models)]}).encode(), "PUT")
+        data = json.loads(_call(base + "/api/models")[2])
+        assert [m["name"] for m in data["models"]] == ["ggml-large-v3-turbo.bin"]
+        assert data["auto"]["speech"].endswith("ggml-large-v3-turbo.bin")
+    finally:
+        httpd.shutdown()
+
+
+def test_subtitle_style_is_checked_and_saved_on_the_server(tmp_path, engines):
+    from sawtak import settings
+
+    style = settings.clean_style({"size": 99, "bottom": -5, "color": "red", "shadow": "glow",
+                                  "bg": "bar", "weight": 800, "bg_opacity": "30"})  # fmt: skip
+    assert style["size"] == 6.0 and style["bottom"] == 2  # clamped
+    assert style["color"] == "#ffffff" and style["shadow"] == "outline"  # bad values ignored
+    assert style["bg"] == "bar" and style["weight"] == 800 and style["bg_opacity"] == 30.0
+    assert settings.clean_style(None) == settings.STYLE_DEFAULT
+
+    httpd, base, _app = start_in_thread(tmp_path / "home", lambda: engines)
+    try:
+        body = json.dumps({"sub_style": {"size": 3.5, "bg": "box"}}).encode()
+        out = json.loads(_call(base + "/api/settings", body, "PUT")[2])
+        assert out["sub_style"]["size"] == 3.5 and out["sub_style"]["bg"] == "box"
+        # another browser asking later sees the same look
+        assert json.loads(_call(base + "/api/info")[2])["settings"]["sub_style"]["size"] == 3.5
+    finally:
+        httpd.shutdown()
+
+
+# ---- file management ----------------------------------------------------------
+
+
+def _finished_job(store, name="a.wav", status="done", media_bytes=5000, age_days=0):
+    """A job folder with the files a real job leaves behind (no engine needed)."""
+    state = store.create(name)
+    folder = store.dir(state["id"])
+    (folder / "media.wav").write_bytes(b"m" * media_bytes)
+    (folder / "audio.16k.wav").write_bytes(b"a" * 1000)
+    (folder / "preview.mp4").write_bytes(b"p" * 2000)
+    (folder / "ar.auto.srt").write_text(SRT_TEXT, encoding="utf-8")
+    store.update(state["id"], status=status, media="media.wav", preview="ready",
+                 created=time.time() - age_days * 86400)  # fmt: skip
+    return state["id"]
+
+
+def test_usage_lists_every_job_with_sizes_and_groups(tmp_path):
+    from sawtak import storage
+
+    store = JobStore(tmp_path / "home")
+    job_id = _finished_job(store)
+    report = storage.usage(store)
+    job = report["jobs"][0]
+    assert report["home"].endswith("home") and report["total"] == job["size"] > 8000
+    assert {f["group"] for f in job["files"]} == {"media", "audio", "preview", "keep"}
+    assert job["id"] == job_id and job["pinned"] is False
+
+
+def test_trim_removes_only_what_you_ask_for(tmp_path):
+    import pytest
+
+    from sawtak import storage
+
+    store = JobStore(tmp_path / "home")
+    job_id = _finished_job(store)
+    assert storage.trim(store, job_id, ["audio"]) == 1000
+    assert not (store.dir(job_id) / "audio.16k.wav").exists()
+    assert (store.dir(job_id) / "media.wav").exists()
+    storage.trim(store, job_id, ["media", "preview"])
+    state = store.get(job_id)
+    assert state["media"] == "" and state["preview"] == ""
+    assert (store.dir(job_id) / "ar.auto.srt").exists()  # the subtitles always stay
+    running = store.create("r.wav")
+    with pytest.raises(ValueError, match="still running"):
+        storage.trim(store, running["id"], ["audio"])
+
+
+def test_cleanup_never_touches_pinned_running_or_waiting_jobs(tmp_path):
+    from sawtak import storage
+
+    store = JobStore(tmp_path / "home")
+    old = _finished_job(store, "old.wav", age_days=40)
+    new = _finished_job(store, "new.wav", age_days=1)
+    failed = _finished_job(store, "bad.wav", status="error")
+    pinned = _finished_job(store, "keep.wav", age_days=90)
+    store.update(pinned, pinned=True)
+    running = _finished_job(store, "run.wav", status="running", age_days=90)
+
+    plan = storage.plan(store, storage.Rules(failed=True, older_than_days=30))
+    assert {j["id"] for j in plan.delete_jobs} == {old, failed}
+    assert plan.bytes > 0
+    assert (store.dir(old)).exists()  # planning removes nothing
+    freed = storage.execute(store, plan)
+    assert freed == plan.bytes
+    assert not store.dir(old).exists() and not store.dir(failed).exists()
+    for survivor in (new, pinned, running):
+        assert store.dir(survivor).exists()
+
+
+def test_cleanup_can_remove_temp_files_or_originals_but_keep_the_subtitles(tmp_path):
+    from sawtak import storage
+
+    store = JobStore(tmp_path / "home")
+    job_id = _finished_job(store)
+    storage.execute(store, storage.plan(store, storage.Rules(temp=True)))
+    assert not (store.dir(job_id) / "audio.16k.wav").exists()
+    assert (store.dir(job_id) / "media.wav").exists()
+    storage.execute(store, storage.plan(store, storage.Rules(originals=True)))
+    assert not (store.dir(job_id) / "media.wav").exists()
+    assert not (store.dir(job_id) / "preview.mp4").exists()
+    assert (store.dir(job_id) / "ar.auto.srt").exists()
+    assert store.get(job_id)["media"] == ""
+
+
+def test_export_copies_the_best_srt_to_your_folder(tmp_path):
+    from sawtak import storage
+
+    store = JobStore(tmp_path / "home")
+    job_id = _finished_job(store, "talk.mp4")
+    target = storage.export_srt(store, job_id, str(tmp_path / "out"))
+    assert target.name == "talk.ar.srt" and "فدورة" in target.read_text(encoding="utf-8")
+    (store.dir(job_id) / "ar.reviewed.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nمعدّل\n", encoding="utf-8"
+    )
+    storage.export_srt(store, job_id, str(tmp_path / "out"))
+    assert "معدّل" in target.read_text(encoding="utf-8")  # your edits win
+    assert storage.export_srt(store, job_id, "") is None  # off by default
+
+
+def test_a_finished_job_deletes_its_temp_audio_and_exports(tmp_path, wav, engines):
+    from sawtak import settings
+
+    store = JobStore(tmp_path / "home")
+    settings.save(store.home, {"export_dir": str(tmp_path / "exp")})
+    job_id = add_media(store, wav)
+    run_job(store, job_id, engines)
+    assert not (store.dir(job_id) / "audio.16k.wav").exists()  # on by default
+    assert (tmp_path / "exp" / "talk.ar.srt").is_file()
+    settings.save(store.home, {"auto_delete_audio": False})
+    other = add_media(store, wav)
+    run_job(store, other, engines)
+    assert (store.dir(other) / "audio.16k.wav").exists()
+
+
+def test_storage_and_cleanup_over_the_web(tmp_path, engines):
+    httpd, base, app = start_in_thread(tmp_path / "home", lambda: engines)
+    try:
+        job_id = _finished_job(app.store, age_days=50)
+        report = json.loads(_call(base + "/api/storage")[2])
+        assert report["jobs"][0]["id"] == job_id and report["disk_free"] > 0
+
+        def post(path, data):
+            return json.loads(_call(base + path, json.dumps(data).encode(), "POST")[2])
+
+        post(f"/api/jobs/{job_id}/pin", {"pinned": True})
+        dry = post("/api/cleanup", {"older_than_days": 30, "dry_run": True})
+        assert dry["delete_jobs"] == [] and "freed" not in dry  # pinned: safe
+        post(f"/api/jobs/{job_id}/pin", {"pinned": False})
+        dry = post("/api/cleanup", {"older_than_days": 30, "dry_run": True})
+        assert [j["id"] for j in dry["delete_jobs"]] == [job_id] and app.store.dir(job_id).exists()
+        assert post(f"/api/jobs/{job_id}/trim", {"what": ["audio"]})["freed"] == 1000
+        done = post("/api/cleanup", {"older_than_days": 30})
+        assert done["freed"] > 0 and not app.store.dir(job_id).exists()
+    finally:
+        httpd.shutdown()

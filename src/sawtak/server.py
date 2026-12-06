@@ -30,7 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, srt
+from . import __version__, modelscan, srt, storage
 from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
@@ -61,12 +61,44 @@ class App:
         self.worker = Worker(self.store, engines_getter)
         self.host, self.port = host, port
         self._fail_interrupted()
+        threading.Thread(target=self._auto_clean_loop, daemon=True).start()
 
     def _fail_interrupted(self) -> None:
         """A job that was running when the server stopped cannot be resumed: say so."""
         for job in self.store.list():
             if job["status"] in ("running", "queued"):
                 self.store.update(job["id"], status="error", error="interrupted by a restart")
+
+    def _auto_clean_loop(self) -> None:
+        """If you set "remove jobs older than N days", do it at start and every 6 hours."""
+        while True:
+            days = settings_mod.load(self.home).auto_clean_days
+            if days > 0:
+                try:
+                    storage.execute(
+                        self.store, storage.plan(self.store, storage.Rules(older_than_days=days))
+                    )
+                except Exception as exc:  # noqa: BLE001 - never let cleaning stop the server
+                    print(f"auto-clean failed: {exc!r}")
+            time.sleep(6 * 3600)
+
+    def models(self) -> dict:
+        """Models found in your folders, your choices, and what 'automatic' would pick."""
+        cfg = settings_mod.load(self.home)
+        roots = list(cfg.model_dirs)
+        try:
+            roots += [str(p) for p in self.engines_getter().search]
+        except SawtakError:
+            pass
+        found = modelscan.scan(roots)
+        auto = {r: modelscan.default_pick(found, r) for r in ("speech", "vad", "llm")}
+        return {
+            "dirs": cfg.model_dirs,
+            "models": [m.as_dict() for m in found],
+            "chosen": {"speech": cfg.whisper_model, "vad": cfg.vad_model, "llm": cfg.llm_model},
+            "auto": {k: (v.path if v else "") for k, v in auto.items()},
+            "confirmed": cfg.confirmed_models,
+        }
 
     def engines_info(self) -> dict:
         try:
@@ -164,6 +196,10 @@ def make_handler(app: App):
                 })  # fmt: skip
             if path == "/api/settings":
                 return self._json(asdict(settings_mod.load(app.home)))
+            if path == "/api/models":
+                return self._json(app.models())
+            if path == "/api/storage":
+                return self._json(storage.usage(app.store))
             if path == "/favicon.ico":
                 return self._static("icon-192.png")
             if path == "/api/jobs":
@@ -193,6 +229,30 @@ def make_handler(app: App):
             url = urlparse(self.path)
             if url.path == "/api/jobs":
                 return self._upload(parse_qs(url.query).get("name", ["media"])[0])
+            if url.path == "/api/cleanup":
+                data = json.loads(self._body() or b"{}")
+                rules = storage.Rules(
+                    failed=bool(data.get("failed")), temp=bool(data.get("temp")),
+                    older_than_days=max(int(data.get("older_than_days") or 0), 0),
+                    originals=bool(data.get("originals")),
+                )  # fmt: skip
+                found = storage.plan(app.store, rules)
+                out = found.as_dict()
+                if not data.get("dry_run"):
+                    out["freed"] = storage.execute(app.store, found)
+                return self._json(out)
+            m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/(pin|trim)", url.path)
+            if m:
+                job_id, action = m.groups()
+                data = json.loads(self._body() or b"{}")
+                if action == "pin":
+                    app.store.update(job_id, pinned=bool(data.get("pinned")))
+                    return self._json({"ok": True})
+                try:
+                    freed = storage.trim(app.store, job_id, [str(w) for w in data.get("what", [])])
+                except ValueError as exc:
+                    raise SawtakError(str(exc)) from exc
+                return self._json({"ok": True, "freed": freed})
             if url.path == "/api/terms/add":
                 data = json.loads(self._body())
                 before, after = data["before"].strip(), data["after"].strip()
@@ -339,6 +399,10 @@ def make_handler(app: App):
                 for c in data["cues"]
             ]
             (folder / "ar.reviewed.srt").write_text(srt.format(cues), encoding="utf-8")
+            try:  # keep your own export folder in step with your edits
+                storage.export_srt(app.store, job_id, settings_mod.load(app.home).export_dir)
+            except OSError:
+                pass
             found: list[dict] = []
             auto = folder / "ar.auto.srt"
             if auto.is_file():

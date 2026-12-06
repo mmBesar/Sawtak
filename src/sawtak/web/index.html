@@ -17,6 +17,7 @@
     <div class="brand"><img class="logo" src="/static/favicon.svg" alt="" width="34" height="34"><b data-t="brand"></b><small>Sawtak</small></div>
     <span id="engine" class="pill"></span>
     <div class="spacer"></div>
+    <button class="btn ghost" id="btn-files" data-t="files"></button>
     <button class="btn ghost" id="btn-terms" data-t="dictionary"></button>
     <button class="btn ghost" id="btn-settings" data-t="settings"></button>
   </header>
@@ -28,6 +29,7 @@
     <!-- Stage 1: drop zone and jobs -->
     <section class="panel enter" id="stage1">
       <h2 data-t="s1_title"></h2>
+      <div id="model-row" class="model-row"></div>
       <label class="drop" id="drop">
         <input type="file" id="file" accept="audio/*,video/*,.mkv,.m4a,.wav,.mp3,.mp4,.webm,.ogg,.flac" hidden>
         <div class="drop-icon">⬆</div>
@@ -51,9 +53,15 @@
     </div>
     <div class="audit-body">
       <div class="left">
-        <div class="player">
-          <video id="video" controls playsinline></video>
-          <div id="overlay" class="overlay ar" dir="rtl"></div>
+        <div class="player" id="player">
+          <video id="video" controls playsinline controlslist="nofullscreen" disablepictureinpicture></video>
+          <div id="overlay" class="overlay ar" dir="rtl"><span></span></div>
+          <!-- our own buttons: native fullscreen would hide the subtitles, so we fullscreen the whole player -->
+          <div class="pbtns">
+            <button class="pbtn" id="btn-style" title="Aa">Aa</button>
+            <button class="pbtn" id="btn-full" title="⛶">⛶</button>
+          </div>
+          <div class="stylebox" id="stylebox" aria-hidden="true"></div>
         </div>
         <p id="preview-note" class="hint note" hidden></p>
         <div id="suggest" class="suggest" hidden></div>
@@ -67,6 +75,10 @@
   <aside class="drawer" id="drawer-settings" aria-hidden="true">
     <div class="drawer-head"><h3 data-t="settings"></h3><button class="btn ghost close" data-close>✕</button></div>
     <div class="drawer-body" id="settings-body"></div>
+  </aside>
+  <aside class="drawer wide" id="drawer-files" aria-hidden="true">
+    <div class="drawer-head"><h3 data-t="files"></h3><button class="btn ghost close" data-close>✕</button></div>
+    <div class="drawer-body" id="files-body"></div>
   </aside>
   <aside class="drawer" id="drawer-terms" aria-hidden="true">
     <div class="drawer-head"><h3 data-t="dictionary"></h3><button class="btn ghost close" data-close>✕</button></div>

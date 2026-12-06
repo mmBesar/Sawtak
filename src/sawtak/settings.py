@@ -5,20 +5,74 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass
+import re
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+# How subtitles look on the video player (shared by every browser that opens the page).
+STYLE_DEFAULT = {
+    "size": 2.4,  # text size, as % of the player's width
+    "bottom": 10,  # distance from the bottom, as % of the player's height
+    "color": "#ffffff",
+    "weight": 700,
+    "shadow": "outline",  # none | soft | strong | outline
+    "bg": "none",  # none | box (rounded box behind the text) | bar (full-width bar)
+    "bg_opacity": 55,  # 0-100
+}
+
+
+def clean_style(raw: dict | None) -> dict:
+    """Keep only known keys, each inside its allowed range; fill the rest from the defaults."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = dict(STYLE_DEFAULT)
+
+    def num(key, low, high):
+        try:
+            out[key] = min(max(float(raw[key]), low), high)
+        except (KeyError, TypeError, ValueError):
+            pass
+
+    num("size", 1.0, 6.0)
+    num("bottom", 2, 40)
+    num("bg_opacity", 0, 100)
+    if raw.get("weight") in (400, 600, 700, 800):
+        out["weight"] = raw["weight"]
+    if raw.get("shadow") in ("none", "soft", "strong", "outline"):
+        out["shadow"] = raw["shadow"]
+    if raw.get("bg") in ("none", "box", "bar"):
+        out["bg"] = raw["bg"]
+    if isinstance(raw.get("color"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", raw["color"]):
+        out["color"] = raw["color"].lower()
+    return out
 
 
 @dataclass
 class Settings:
     threads: int = 8  # CPU threads for Whisper (the Orange Pi 6 has 12: 8 fast + 4 small)
     max_chars: int = 42  # longest subtitle, in characters; longer ones are split
+    model_dirs: list[str] = field(default_factory=list)  # folders to look for models in
+    whisper_model: str = ""  # chosen speech model (path); empty = automatic
+    vad_model: str = ""  # chosen voice-detection model; empty = automatic
+    llm_model: str = ""  # chosen translation model; empty = automatic (Stage 2)
+    confirmed_models: list[str] = field(default_factory=list)  # unverified ones you accepted
+    sub_style: dict = field(default_factory=lambda: dict(STYLE_DEFAULT))  # subtitle look
+    auto_clean_days: int = 0  # remove finished, unpinned jobs older than this many days (0 = never)
+    auto_delete_audio: bool = True  # delete the temporary audio.16k.wav when a job finishes
+    export_dir: str = ""  # also copy every finished SRT into this folder (empty = off)
 
     def clean(self) -> Settings:
-        """Keep every value inside a sensible range."""
+        """Keep every value inside a sensible range and of the right type."""
         cpus = os.cpu_count() or 4
         self.threads = min(max(int(self.threads), 1), cpus)
         self.max_chars = min(max(int(self.max_chars), 20), 120)
+        self.model_dirs = [str(d).strip() for d in self.model_dirs if str(d).strip()]
+        self.confirmed_models = [str(m) for m in self.confirmed_models]
+        self.sub_style = clean_style(self.sub_style)
+        self.auto_clean_days = min(max(int(self.auto_clean_days), 0), 3650)
+        self.auto_delete_audio = bool(self.auto_delete_audio)
+        self.export_dir = str(self.export_dir or "").strip()
+        for name in ("whisper_model", "vad_model", "llm_model"):
+            setattr(self, name, str(getattr(self, name) or "").strip())
         return self
 
 

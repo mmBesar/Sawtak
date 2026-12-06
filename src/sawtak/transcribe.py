@@ -25,9 +25,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import modelscan, srt, storage, subsplit, terms
 from . import settings as settings_mod
-from . import srt, subsplit, terms
-from .asrbench import _walk, find_binary, find_file, probe_duration
+from .asrbench import _walk, find_binary, probe_duration
 from .errors import SawtakError
 from .jobs import JobStore
 
@@ -41,13 +41,18 @@ SLOWNESS = 2.8  # measured: transcribing takes about 2.8x the audio length with 
 
 @dataclass
 class Engines:
-    """Where the speech engine and its models are, and how to run them."""
+    """Where the speech program is, and (optionally) models given on the command line.
+
+    The speech MODEL normally comes from your choice in Settings (see `choose_models`);
+    a model given with --whisper-model always wins for that run.
+    """
 
     whisper_bin: Path
-    whisper_model: Path
+    whisper_model: Path | None = None
     vad_model: Path | None = None
     threads: int = 8
     extra: list[str] = field(default_factory=list)
+    search: list[Path] = field(default_factory=list)  # where we looked (for later model lookups)
 
     @classmethod
     def find(
@@ -61,24 +66,43 @@ class Engines:
     ) -> Engines:
         roots = [Path.cwd(), *search]
         binary = whisper_bin or find_binary(["whisper-cli", "whisper-cpp"], roots)
-        model = whisper_model or find_file("ggml-large-v3-turbo.bin", roots)
-        vad = vad_model or _find_glob("*silero*.bin", roots)
-        missing = []
         if not binary:
-            missing.append("whisper-cli (use --whisper-bin or --search DIR)")
-        if not model:
-            missing.append("ggml-large-v3-turbo.bin (use --whisper-model or --search DIR)")
-        if missing:
-            raise SawtakError("not found: " + "; ".join(missing))
-        return cls(Path(binary), Path(model), vad, threads, extra or [])
+            raise SawtakError("not found: whisper-cli (use --whisper-bin or --search DIR)")
+        return cls(Path(binary), whisper_model, vad_model, threads, extra or [], search)
 
     def describe(self) -> dict:
         return {
             "whisper_bin": str(self.whisper_bin),
-            "whisper_model": str(self.whisper_model),
+            "whisper_model": str(self.whisper_model) if self.whisper_model else "",
             "vad_model": str(self.vad_model) if self.vad_model else "",
             "threads": self.threads,
         }
+
+
+def choose_models(engines: Engines, settings: settings_mod.Settings) -> tuple[Path, Path | None]:
+    """Pick the speech model and the VAD model for a job.
+
+    Order: given on the command line  >  your choice in Settings  >  automatic
+    (the best verified model found in your model folders or search folders).
+    """
+    roots = [Path(d) for d in settings.model_dirs] + list(engines.search)
+    found = modelscan.scan(roots) if roots else []
+
+    def pick(explicit: Path | None, chosen: str, role: str) -> Path | None:
+        if explicit:
+            return explicit
+        if chosen and Path(chosen).is_file():
+            return Path(chosen)
+        auto = modelscan.default_pick(found, role)
+        return Path(auto.path) if auto else None
+
+    model = pick(engines.whisper_model, settings.whisper_model, "speech")
+    if model is None:
+        raise SawtakError(
+            "no speech model found. Add the folder that holds ggml-large-v3-turbo.bin "
+            "in Settings (Models), or use --whisper-model"
+        )
+    return model, pick(engines.vad_model, settings.vad_model, "vad")
 
 
 def _find_glob(pattern: str, roots: list[Path], max_depth: int = 6) -> Path | None:
@@ -189,6 +213,13 @@ def run_job(
     """Run every step of stage 1 for one job. Errors are written to the job, never raised."""
     settings = settings or settings_mod.load(store.home)
     engines = dataclasses.replace(engines, threads=settings.threads)
+    try:
+        model, vad = choose_models(engines, settings)
+    except SawtakError as exc:
+        store.update(job_id, status="error", error=str(exc))
+        return
+    engines = dataclasses.replace(engines, whisper_model=model, vad_model=vad)
+    store.update(job_id, models={"whisper": model.name, "vad": vad.name if vad else ""})
     folder = store.dir(job_id)
     started = time.monotonic()
     current = "prepare"
@@ -242,6 +273,12 @@ def run_job(
             json.dumps(changes, ensure_ascii=False, indent=1), encoding="utf-8"
         )
         store.step(job_id, "write", status="done", pct=100, note=f"{len(cues)} subtitles")
+        if settings.auto_delete_audio:  # only needed while Whisper runs
+            (folder / "audio.16k.wav").unlink(missing_ok=True)
+        try:
+            storage.export_srt(store, job_id, settings.export_dir)
+        except OSError as exc:  # an unwritable export folder must not fail the job
+            (folder / "log.txt").open("a", encoding="utf-8").write(f"\nexport failed: {exc}\n")
         store.update(
             job_id,
             status="done",

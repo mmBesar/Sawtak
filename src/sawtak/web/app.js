@@ -40,6 +40,20 @@ const T = {
     engine: "المحرك", uploading: "جارٍ الرفع", confirm_del: "حذف هذه المهمة وملفاتها؟", none: "لا توجد مهام بعد", took: "استغرق",
     revert: "تراجع", added: "أُضيفت القاعدة", failed: "تعذر الحفظ",
     preview_wait: "جارٍ تجهيز نسخة فيديو يقبلها المتصفح… الصوت يعمل الآن والصورة ستظهر تلقائياً.", preview_failed: "تعذر تجهيز معاينة الفيديو؛ الصوت والتدقيق يعملان بشكل طبيعي.",
+    sub_style: "شكل الترجمة", st_size: "حجم الخط", st_bottom: "الارتفاع عن الأسفل", st_color: "اللون", st_weight: "سُمك الخط", st_shadow: "الظل",
+    st_bg: "الخلفية", st_opacity: "شفافية الخلفية", st_reset: "الافتراضي", sh_none: "بدون", sh_soft: "ناعم", sh_strong: "قوي", sh_outline: "حدّ خارجي",
+    bg_none: "بدون", bg_box: "مربع خلف النص", bg_bar: "شريط كامل", w_normal: "عادي", w_semi: "متوسط", w_bold: "عريض", w_black: "عريض جداً", sample: "نص تجريبي للترجمة",
+    models: "النماذج", model_dirs: "مجلدات النماذج (مجلد في كل سطر)", scan: "فحص", scan_hint: "يبحث Sawtak عن النماذج في هذه المجلدات فقط؛ لا ينسخ ولا يحمّل شيئاً.",
+    m_speech: "نموذج التفريغ الصوتي", m_vad: "نموذج كشف الكلام", m_llm: "نموذج الترجمة (المرحلة ٢)", m_auto: "تلقائي", m_none: "لا توجد نماذج: أضف مجلداً ثم اضغط فحص",
+    lic_verified: "رخصة موثّقة", lic_declared: "الرخصة مذكورة في الملف", lic_unverified: "رخصة غير موثّقة", lic_custom: "شروط خاصة",
+    confirm_unverified: "هذا النموذج رخصته غير موثّقة عندنا. تأكد من صفحة النموذج قبل استخدامه في قناة مربحة. هل تريد استخدامه؟",
+    confirm_custom: "هذا النموذج له شروط ترخيص خاصة (ليست Apache/MIT). اقرأها قبل النشر التجاري. هل تريد استخدامه؟", model_label: "النموذج",
+    files: "الملفات", where: "مكان الحفظ على الجهاز", copy: "نسخ", disk: "المساحة", used_by: "يستخدمها Sawtak", free_of: "متاحة من",
+    pin: "تثبيت", unpin: "إلغاء التثبيت", pinned: "مثبّتة", g_audio: "الصوت المؤقت", g_preview: "معاينة الفيديو", g_media: "الملف الأصلي", g_keep: "الترجمات والحالة",
+    clean: "تنظيف", c_failed: "المهام الفاشلة", c_old: "المهام الأقدم من (أيام)", c_temp: "الملفات المؤقتة (الصوت)", c_orig: "الملفات الأصلية والمعاينات (تبقى الترجمات)",
+    c_none: "لا شيء للحذف بهذه الاختيارات", c_will: "سيُحذف", c_jobs: "مهمة", c_files: "ملف", c_run: "نفّذ التنظيف", c_freed: "تم تحرير", c_safe: "المهام المثبّتة وقيد التنفيذ لا تُمس أبداً.",
+    auto: "تلقائي", a_days: "حذف المهام المنتهية الأقدم من (أيام، 0 = أبداً)", a_audio: "احذف الصوت المؤقت بعد انتهاء كل مهمة", a_export: "انسخ كل ترجمة منتهية إلى مجلد (اتركه فارغاً للإيقاف)",
+    del_confirm_sz: "حذف المهمة وكل ملفاتها؟", no_media: "الملف الأصلي محذوف؛ التدقيق والتحرير يعملان بدون فيديو.", trimmed: "تم الحذف",
     threads: "عدد أنوية المعالج", threads_hint: "الأنوية الأربعة الصغيرة أبطأ؛ جرّب 8 ثم 12 وقارن الوقت.", max_chars: "أقصى طول للترجمة (حرف)", max_hint: "الأطول يُقسَّم تلقائياً للقراءة المريحة.", about: "تقريباً", cores_all: "كل الأنوية",
   },
   en: {
@@ -60,6 +74,20 @@ const T = {
     engine: "Engine", uploading: "Uploading", confirm_del: "Delete this job and its files?", none: "No jobs yet", took: "took",
     revert: "Undo", added: "Rule added", failed: "Could not save",
     preview_wait: "Preparing a browser-friendly copy of the video… audio plays now, the picture will appear by itself.", preview_failed: "Could not prepare the video preview; audio and the audit work normally.",
+    sub_style: "Subtitle look", st_size: "Text size", st_bottom: "Distance from bottom", st_color: "Colour", st_weight: "Weight", st_shadow: "Shadow",
+    st_bg: "Background", st_opacity: "Background opacity", st_reset: "Reset", sh_none: "None", sh_soft: "Soft", sh_strong: "Strong", sh_outline: "Outline",
+    bg_none: "None", bg_box: "Box behind text", bg_bar: "Full-width bar", w_normal: "Normal", w_semi: "Medium", w_bold: "Bold", w_black: "Extra bold", sample: "Sample subtitle text",
+    models: "Models", model_dirs: "Model folders (one per line)", scan: "Scan", scan_hint: "Sawtak only looks in these folders; it never copies or downloads anything.",
+    m_speech: "Transcription model", m_vad: "Voice detection model", m_llm: "Translation model (Stage 2)", m_auto: "Automatic", m_none: "No models found: add a folder and press Scan",
+    lic_verified: "Licence verified", lic_declared: "Licence stated in file", lic_unverified: "Licence not verified", lic_custom: "Own terms",
+    confirm_unverified: "This model's licence is not verified by us. Check its model page before using it on a monetized channel. Use it anyway?",
+    confirm_custom: "This model has its own licence terms (not Apache/MIT). Read them before commercial use. Use it anyway?", model_label: "Model",
+    files: "Files", where: "Where files are saved", copy: "Copy", disk: "Disk", used_by: "used by Sawtak", free_of: "free of",
+    pin: "Pin", unpin: "Unpin", pinned: "Pinned", g_audio: "Temporary audio", g_preview: "Video preview", g_media: "Original file", g_keep: "Subtitles and state",
+    clean: "Clean up", c_failed: "Failed jobs", c_old: "Jobs older than (days)", c_temp: "Temporary files (audio)", c_orig: "Originals and previews (subtitles stay)",
+    c_none: "Nothing to delete with these choices", c_will: "Will remove", c_jobs: "job(s)", c_files: "file(s)", c_run: "Run cleanup", c_freed: "Freed", c_safe: "Pinned and running jobs are never touched.",
+    auto: "Automatic", a_days: "Delete finished jobs older than (days, 0 = never)", a_audio: "Delete the temporary audio when a job finishes", a_export: "Copy every finished subtitle to a folder (leave empty to turn off)",
+    del_confirm_sz: "Delete this job and all its files?", no_media: "The original file was removed; the audit and editing work without video.", trimmed: "Removed",
     threads: "CPU cores to use", threads_hint: "The 4 small cores are slower: try 8, then 12, and compare the time.", max_chars: "Longest subtitle (characters)", max_hint: "Longer ones are split automatically for easy reading.", about: "about", cores_all: "all cores",
   },
 };
@@ -71,7 +99,7 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
   }
-  for (const k of kids.flat()) e.append(k instanceof Node ? k : document.createTextNode(k));
+  for (const k of kids.flat().filter((x) => x != null && x !== false)) e.append(k instanceof Node ? k : document.createTextNode(k));
   return e;
 };
 const store = {
@@ -108,11 +136,11 @@ function applyLang() {
   h.lang = prefs.lang; h.dir = prefs.lang === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-t]").forEach((n) => (n.textContent = tr(n.dataset.t)));
   document.title = prefs.lang === "ar" ? "صوتك · Sawtak" : "Sawtak · صوتك";
-  renderStages(); renderEngine(); renderJobs(); renderSettings();
+  renderStages(); renderEngine(); renderJobs(); renderSettings(); renderModelRow(); if (storageInfo) renderFiles();
 }
 
 // ---------------------------------------------------------------- drawers and sheets (all animated)
-const drawers = { settings: $("#drawer-settings"), terms: $("#drawer-terms") };
+const drawers = { settings: $("#drawer-settings"), terms: $("#drawer-terms"), files: $("#drawer-files") };
 function openDrawer(name) {
   Object.entries(drawers).forEach(([k, d]) => { const on = k === name; d.classList.toggle("open", on); d.setAttribute("aria-hidden", String(!on)); });
   $("#scrim").classList.add("open");
@@ -122,6 +150,7 @@ function closeDrawers() {
   $("#scrim").classList.remove("open");
 }
 $("#btn-settings").onclick = () => openDrawer("settings");
+$("#btn-files").onclick = () => { openDrawer("files"); loadFiles(); };
 $("#btn-terms").onclick = async () => { openDrawer("terms"); try { $("#terms-text").value = await api("/api/terms"); } catch (e) { toast(e.message); } };
 $("#scrim").onclick = closeDrawers;
 document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeDrawers));
@@ -157,11 +186,133 @@ function renderSettings() {
       el("div", { class: "hint" }, tr("max_hint")));
     body.append(f1, f2);
   }
+  renderModelSettings(body);
   if (info && info.engines) {
     const g = info.engines;
     body.append(el("div", { class: "field" }, el("label", {}, tr("engine")),
       el("div", { class: "hint mono", dir: "ltr" }, g.ok ? `${g.whisper_bin}\n${g.whisper_model}\nVAD: ${g.vad_model || "—"}\nthreads: ${g.threads}` : g.error)));
   }
+}
+
+
+// ---------------------------------------------------------------- files: where they live, keep, remove, clean up
+let storageInfo = null, cleanRules = { failed: false, older_than_days: 0, temp: false, originals: false }, cleanPlan = null;
+const fmtBytes = (b) => (b < 1024 ** 2 ? Math.max(1, Math.round(b / 1024)) + " KB" : b < 1024 ** 3 ? (b / 1024 ** 2).toFixed(1) + " MB" : (b / 1024 ** 3).toFixed(2) + " GB");
+async function loadFiles() { try { storageInfo = await api("/api/storage"); } catch (e) { toast(e.message); return; } renderFiles(); previewClean(); }
+async function postJson(path, data) { return api(path, { method: "POST", body: JSON.stringify(data) }); }
+async function previewClean() {
+  const any = cleanRules.failed || cleanRules.temp || cleanRules.originals || cleanRules.older_than_days > 0;
+  cleanPlan = any ? await postJson("/api/cleanup", { ...cleanRules, dry_run: true }).catch(() => null) : null;
+  renderCleanSummary();
+}
+function renderCleanSummary() {
+  const box = $("#clean-summary"); if (!box) return;
+  box.replaceChildren();
+  const p = cleanPlan, n = p ? p.delete_jobs.length + p.delete_files.length : 0;
+  box.append(el("div", { class: "hint" }, n ? `${tr("c_will")}: ${p.delete_jobs.length} ${tr("c_jobs")} + ${p.delete_files.length} ${tr("c_files")} · ${fmtBytes(p.bytes)}` : tr("c_none")));
+  if (n) {
+    box.append(el("ul", { class: "plan" }, [...p.delete_jobs.map((j) => el("li", {}, `${j.name} · ${fmtBytes(j.size)}`)),
+      ...p.delete_files.map((f) => el("li", {}, `${f.name} · ${f.file} · ${fmtBytes(f.size)}`))].slice(0, 12)));
+    box.append(el("button", { class: "btn primary", onclick: async () => {
+      const r = await postJson("/api/cleanup", cleanRules).catch((e) => { toast(e.message); return null; });
+      if (r) { toast(`${tr("c_freed")} ${fmtBytes(r.freed)}`); await loadJobs(); await loadFiles(); }
+    } }, tr("c_run")));
+  }
+}
+function renderFiles() {
+  const body = $("#files-body"); if (!body || !storageInfo) return;
+  const s = storageInfo; body.replaceChildren();
+  const pct = Math.min(100, (s.total / Math.max(s.disk_total, 1)) * 100);
+  body.append(
+    el("div", { class: "field" }, el("label", {}, tr("where")),
+      el("div", { class: "row" }, el("code", { class: "path", dir: "ltr" }, s.home),
+        el("button", { class: "btn", onclick: () => { navigator.clipboard && navigator.clipboard.writeText(s.home); toast(tr("saved")); } }, tr("copy")))),
+    el("div", { class: "field" }, el("label", {}, tr("disk")),
+      el("div", { class: "bar" }, el("i", { style: `width:${Math.max(pct, 1)}%` })),
+      el("div", { class: "hint" }, `${fmtBytes(s.total)} ${tr("used_by")} · ${fmtBytes(s.disk_free)} ${tr("free_of")} ${fmtBytes(s.disk_total)}`)),
+  );
+  const list = el("div", { class: "joblist" });
+  if (!s.jobs.length) list.append(el("div", { class: "hint" }, tr("none")));
+  for (const j of s.jobs) {
+    const done = j.status === "done" || j.status === "error";
+    const by = {}; j.files.forEach((f) => (by[f.group] = (by[f.group] || 0) + f.size));
+    const trimBtn = (g) => by[g] ? el("button", { class: "btn small", title: tr("del"), onclick: async () => {
+      try { const r = await postJson(`/api/jobs/${j.id}/trim`, { what: [g] }); toast(`${tr("trimmed")} ${fmtBytes(r.freed)}`); await loadFiles(); loadJobs(); } catch (e) { toast(e.message); }
+    } }, `${tr("g_" + g)} · ${fmtBytes(by[g])} ✕`) : null;
+    list.append(el("div", { class: "fjob" + (j.pinned ? " pinned" : "") },
+      el("div", { class: "row between" }, el("b", { class: "fname" }, j.name), el("span", { class: "pill" }, fmtBytes(j.size))),
+      el("div", { class: "hint" }, `${new Date(j.created * 1000).toLocaleString(prefs.lang === "ar" ? "ar-EG" : undefined)} · ${tr(j.status === "done" ? "done" : j.status === "error" ? "error" : j.status)}`),
+      el("div", { class: "row wrap" },
+        el("button", { class: "btn small" + (j.pinned ? " primary" : ""), onclick: async () => { await postJson(`/api/jobs/${j.id}/pin`, { pinned: !j.pinned }); loadFiles(); } }, (j.pinned ? "📌 " + tr("unpin") : "📌 " + tr("pin"))),
+        done ? [trimBtn("audio"), trimBtn("preview"), trimBtn("media")] : null,
+        el("button", { class: "btn small danger", onclick: async () => { if (!confirm(tr("del_confirm_sz"))) return; await removeJob(j.id, true); loadFiles(); } }, tr("del"))),
+    ));
+  }
+  body.append(list);
+  const chk = (label, key) => el("label", { class: "row" }, el("input", { type: "checkbox", checked: cleanRules[key], onchange: (e) => { cleanRules[key] = e.target.checked; previewClean(); } }), label);
+  body.append(el("div", { class: "field" }, el("h4", {}, tr("clean")),
+    chk(tr("c_failed"), "failed"), chk(tr("c_temp"), "temp"), chk(tr("c_orig"), "originals"),
+    el("label", { class: "row" }, tr("c_old"), el("input", { type: "number", min: "0", max: "3650", class: "num short", value: String(cleanRules.older_than_days || 0),
+      onchange: (e) => { cleanRules.older_than_days = Math.max(0, parseInt(e.target.value || "0", 10)); previewClean(); } })),
+    el("div", { class: "hint" }, tr("c_safe")), el("div", { id: "clean-summary" })));
+  const st = info.settings || {};
+  const put = async (patch) => { try { await putSettings(patch); toast(tr("saved")); } catch (e) { toast(tr("failed")); } };
+  body.append(el("div", { class: "field" }, el("h4", {}, tr("auto")),
+    el("label", { class: "row" }, el("input", { type: "checkbox", checked: !!st.auto_delete_audio, onchange: (e) => put({ auto_delete_audio: e.target.checked }) }), tr("a_audio")),
+    el("label", {}, tr("a_days")), el("input", { type: "number", min: "0", max: "3650", class: "num", value: String(st.auto_clean_days || 0), onchange: (e) => put({ auto_clean_days: Number(e.target.value) }) }),
+    el("label", {}, tr("a_export")), el("input", { type: "text", class: "num mono", dir: "ltr", placeholder: "/mnt/data/subtitles", value: st.export_dir || "", onchange: (e) => put({ export_dir: e.target.value.trim() }) })));
+  renderCleanSummary();
+}
+
+// ---------------------------------------------------------------- models: folders, choices, licence badges
+let modelsInfo = null;
+const LIC_CLASS = { verified: "ok", declared: "ok", unverified: "warn", custom: "bad" };
+const sizeGiB = (b) => (b / 2 ** 30).toFixed(b < 2 ** 30 ? 2 : 1) + " GiB";
+const modelByPath = (p) => modelsInfo && modelsInfo.models.find((m) => m.path === p);
+async function loadModels() { try { modelsInfo = await api("/api/models"); } catch (e) { modelsInfo = null; } renderSettings(); renderModelRow(); }
+async function putSettings(patch) { info.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) }); return info.settings; }
+function licBadge(m) {
+  if (!m) return el("span");
+  const st = m.licence.state; const tip = [m.licence.spdx, m.licence.note].filter(Boolean).join(" · ");
+  return el("span", { class: "pill " + (LIC_CLASS[st] || "warn"), title: tip }, tr("lic_" + st));
+}
+// A dropdown for one role (speech, vad, llm). Unverified models need one confirmation click.
+function modelSelect(role, settingKey) {
+  const list = (modelsInfo ? modelsInfo.models : []).filter((m) => m.role === role);
+  const chosen = (info.settings && info.settings[settingKey]) || "";
+  const auto = modelsInfo && modelByPath(modelsInfo.auto[role]);
+  const sel = el("select", { onchange: async (e) => {
+    const path = e.target.value, m = modelByPath(path);
+    if (m && ["unverified", "custom"].includes(m.licence.state) && !modelsInfo.confirmed.includes(path)) {
+      if (!confirm(tr("confirm_" + m.licence.state) + "\n\n" + m.name)) { e.target.value = chosen; return; }
+      modelsInfo.confirmed.push(path); await putSettings({ confirmed_models: modelsInfo.confirmed });
+    }
+    try { await putSettings({ [settingKey]: path }); toast(tr("saved")); } catch (err) { toast(tr("failed")); }
+    renderSettings(); renderModelRow();
+  } },
+    el("option", { value: "" }, `${tr("m_auto")}${auto ? " · " + auto.name : ""}`),
+    list.map((m) => el("option", { value: m.path, selected: m.path === chosen }, `${m.name} · ${sizeGiB(m.size)}`)));
+  const shown = modelByPath(chosen) || auto;
+  return { sel, badge: licBadge(shown), count: list.length };
+}
+function renderModelRow() {
+  const root = $("#model-row"); if (!root) return; root.replaceChildren();
+  if (!info || !modelsInfo) return;
+  const { sel, badge, count } = modelSelect("speech", "whisper_model");
+  root.append(el("span", {}, tr("m_speech") + ":"), count ? sel : el("span", { class: "hint" }, tr("m_none")), count ? badge : "");
+}
+function renderModelSettings(body) {
+  if (!info || !info.settings) return;
+  const dirs = el("textarea", { class: "dirs", spellcheck: "false", rows: "3" }); dirs.value = (info.settings.model_dirs || []).join("\n");
+  const scanBtn = el("button", { class: "btn", onclick: async () => {
+    try { await putSettings({ model_dirs: dirs.value.split("\n").map((x) => x.trim()).filter(Boolean) }); await loadModels(); toast(tr("saved")); } catch (e) { toast(tr("failed")); } } }, tr("scan"));
+  const box = el("div", { class: "field" }, el("label", {}, tr("model_dirs")), dirs, el("div", { class: "row" }, scanBtn), el("div", { class: "hint" }, tr("scan_hint")));
+  body.append(el("h4", { style: "margin:.6rem 0 0" }, tr("models")), box);
+  for (const [role, key, label] of [["speech", "whisper_model", "m_speech"], ["vad", "vad_model", "m_vad"], ["llm", "llm_model", "m_llm"]]) {
+    const { sel, badge, count } = modelSelect(role, key);
+    body.append(el("div", { class: "field" }, el("label", {}, tr(label)), count ? el("div", { class: "row" }, sel, badge) : el("div", { class: "hint" }, tr("m_none"))));
+  }
+  const inner = body.querySelectorAll(".field select"); inner.forEach((x) => (x.style.width = "100%"));
 }
 
 // ---------------------------------------------------------------- stages row
@@ -202,6 +353,7 @@ function jobCard(j) {
     const note = loading ? tr("loading_model") + "…" : j.eta_seconds ? `${tr("eta")}: ${fmtEta(j.eta_seconds)}` : "";
     if (note) card.append(el("div", { class: "eta" }, note));
   }
+  if (j.models && j.models.whisper) card.append(el("div", { class: "models" }, `${tr("model_label")}: ${j.models.whisper}`));
   if (j.error) card.append(el("div", { class: "err", dir: "ltr" }, j.error));
   const btns = el("div", { class: "row", style: "margin-top:.8rem" });
   if (j.status === "done") {
@@ -236,8 +388,8 @@ function follow(job) {
   es.onerror = () => { es.close(); delete sources[job.id]; };
 }
 async function loadJobs() { try { jobs = await api("/api/jobs"); renderJobs(); jobs.forEach(follow); } catch (e) { /* server restarting */ } }
-async function removeJob(id) {
-  if (!confirm(tr("confirm_del"))) return;
+async function removeJob(id, confirmed) {
+  if (!confirmed && !confirm(tr("confirm_del"))) return;
   try { await api(`/api/jobs/${id}`, { method: "DELETE" }); jobs = jobs.filter((j) => j.id !== id); renderJobs(); } catch (e) { toast(e.message); }
 }
 
@@ -270,12 +422,62 @@ async function openAudit(id) {
     const [job, data] = await Promise.all([api(`/api/jobs/${id}`), api(`/api/jobs/${id}/cues`)]);
     cur = job; cues = data.cues; dirty = false; activeIdx = -1;
     $("#audit-title").textContent = job.name; $("#audit-dl").href = `/api/jobs/${id}/srt`;
-    video.src = `/api/jobs/${id}/media`; $("#suggest").hidden = true; $("#saved").hidden = true;
+    if (job.media) video.src = `/api/jobs/${id}/media`; else { video.removeAttribute("src"); video.load(); toast(tr("no_media")); }
+    $("#suggest").hidden = true; $("#saved").hidden = true;
     watchPreview(job);
     renderCues();
     const a = $("#audit"); a.classList.add("open"); a.setAttribute("aria-hidden", "false");
   } catch (e) { toast(e.message); }
 }
+// ---------------------------------------------------------------- subtitle look (saved on the server, so every browser agrees)
+const STYLE_DEFAULT = { size: 2.4, bottom: 10, color: "#ffffff", weight: 700, shadow: "outline", bg: "none", bg_opacity: 55 };
+const SHADOWS = {
+  none: "none", soft: "0 .04em .12em rgba(0,0,0,.85)",
+  strong: "0 0 .1em #000, 0 .04em .2em #000, 0 .08em .35em #000",
+  outline: "-.06em 0 #000, .06em 0 #000, 0 -.06em #000, 0 .06em #000, -.05em -.05em #000, .05em -.05em #000, -.05em .05em #000, .05em .05em #000",
+};
+let subStyle = { ...STYLE_DEFAULT }, styleTimer;
+function applyStyle() {
+  const p = $("#player"), o = $("#overlay"), st = subStyle;
+  p.style.setProperty("--sub-size", st.size); p.style.setProperty("--sub-bottom", st.bottom + "%");
+  p.style.setProperty("--sub-color", st.color); p.style.setProperty("--sub-weight", st.weight);
+  p.style.setProperty("--sub-shadow", SHADOWS[st.shadow] || "none");
+  p.style.setProperty("--sub-bg", st.bg === "none" ? "transparent" : `rgba(0,0,0,${st.bg_opacity / 100})`);
+  o.classList.toggle("bar", st.bg === "bar");
+}
+function saveStyleSoon() { clearTimeout(styleTimer); styleTimer = setTimeout(() => { putSettings({ sub_style: subStyle }).catch(() => toast(tr("failed"))); }, 500); }
+function renderStyleBox() {
+  const box = $("#stylebox"); box.replaceChildren();
+  const set = (k, v) => { subStyle[k] = v; applyStyle(); updateOverlay(); saveStyleSoon(); };
+  const range = (key, label, min, max, step) => el("label", {}, el("div", { class: "line" }, label, el("span", {}, String(subStyle[key]))),
+    el("input", { type: "range", min, max, step, value: String(subStyle[key]), oninput: (e) => { e.target.previousSibling.lastChild.textContent = e.target.value; set(key, Number(e.target.value)); } }));
+  const pick = (key, label, opts) => el("label", {}, label, el("select", { onchange: (e) => set(key, key === "weight" ? Number(e.target.value) : e.target.value) },
+    opts.map(([v, t]) => el("option", { value: String(v), selected: String(v) === String(subStyle[key]) }, tr(t)))));
+  box.append(
+    range("size", tr("st_size"), 1, 6, 0.1), range("bottom", tr("st_bottom"), 2, 40, 1),
+    el("div", { class: "line" }, tr("st_color"), el("input", { type: "color", value: subStyle.color, oninput: (e) => set("color", e.target.value) })),
+    pick("weight", tr("st_weight"), [[400, "w_normal"], [600, "w_semi"], [700, "w_bold"], [800, "w_black"]]),
+    pick("shadow", tr("st_shadow"), [["none", "sh_none"], ["soft", "sh_soft"], ["strong", "sh_strong"], ["outline", "sh_outline"]]),
+    pick("bg", tr("st_bg"), [["none", "bg_none"], ["box", "bg_box"], ["bar", "bg_bar"]]),
+    range("bg_opacity", tr("st_opacity"), 0, 100, 5),
+    el("button", { class: "btn", onclick: () => { subStyle = { ...STYLE_DEFAULT }; applyStyle(); updateOverlay(); saveStyleSoon(); renderStyleBox(); } }, tr("st_reset")));
+}
+function toggleStyleBox(force) {
+  const box = $("#stylebox"), open = force ?? !box.classList.contains("open");
+  box.classList.toggle("open", open); box.setAttribute("aria-hidden", String(!open)); $("#player").classList.toggle("styling", open);
+  if (open) renderStyleBox(); updateOverlay();
+}
+function toggleFullscreen() {
+  const p = $("#player");
+  if (document.fullscreenElement) document.exitFullscreen(); else if (p.requestFullscreen) p.requestFullscreen(); else if (p.webkitRequestFullscreen) p.webkitRequestFullscreen();
+}
+$("#btn-style").onclick = () => toggleStyleBox();
+$("#btn-full").onclick = toggleFullscreen;
+video.addEventListener("dblclick", toggleFullscreen);
+document.addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() === "f" && $("#audit").classList.contains("open") && !/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)) toggleFullscreen();
+});
+
 // The picture may need a converted copy (e.g. old MPEG-4 video in a .mov). Wait for it, then swap.
 let previewTimer;
 function watchPreview(job) {
@@ -321,7 +523,8 @@ function renderCues() {
 }
 function updateOverlay() {
   const o = $("#overlay"); o.style.opacity = prefs.overlay ? 1 : 0;
-  o.textContent = activeIdx >= 0 ? cues[activeIdx].text : "";
+  const sample = $("#stylebox").classList.contains("open") && activeIdx < 0;
+  o.firstElementChild.textContent = activeIdx >= 0 ? cues[activeIdx].text : sample ? tr("sample") : "";
 }
 video.addEventListener("timeupdate", () => {
   const t = video.currentTime; let idx = cues.findIndex((c) => t >= c.start && t < c.end);
@@ -352,7 +555,10 @@ window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault()
 (async function init() {
   applyTheme(); applyLang();
   try { info = await api("/api/info"); } catch (e) { info = null; }
+  if (info && info.settings && info.settings.sub_style) subStyle = { ...STYLE_DEFAULT, ...info.settings.sub_style };
+  applyStyle();
   renderEngine(); renderSettings();
+  await loadModels();
   await loadJobs();
   setInterval(loadJobs, 8000); // a safety net in case a live connection dropped
 })();
