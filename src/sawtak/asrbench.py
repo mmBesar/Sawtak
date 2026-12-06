@@ -34,8 +34,9 @@ GIB = 1024**3
 # A few terms from the channel. Whisper can take them as a "prompt" that nudges it
 # to spell these words the way you do. Used only when you pass --glossary.
 GLOSSARY = (
-    "أخبار لينكس: فيدورا، أوبونتو، ديبيان، دوكر، "
-    "Docker، NAS، Raspberry Pi، Orange Pi، GitHub، Linux."
+    "أخبار لينكس: فيدورا، ووركستيشن، جنوم، كي دي اي، أر بي إم، دي إن إف، "
+    "أناكوندا، ستراتيز، كوكبيت، كيك ستارت، أوبونتو، ديبيان، دوكر، "
+    "راسبيري باي، أورانج باي، جيت هب، لينكس."
 )
 
 
@@ -422,13 +423,26 @@ def render_report(
     return "\n".join(out)
 
 
+def srt_to_text(srt: str) -> str:
+    """Plain text of an .srt file: drops the numbers and the time lines."""
+    keep = [
+        line.strip()
+        for line in srt.splitlines()
+        if line.strip() and not line.strip().isdigit() and "-->" not in line
+    ]
+    return "\n".join(keep)
+
+
 def load_refs(samples: list[Path], ref_dir: Path | None) -> dict[str, str]:
-    """Corrected transcripts: <name>.ref.txt next to the audio, or inside ref_dir."""
+    """Corrected transcripts: <name>.ref.txt or <name>.ref.srt next to the audio (or in ref_dir)."""
     refs: dict[str, str] = {}
     for s in samples:
-        path = (ref_dir or s.parent) / f"{s.stem}.ref.txt"
-        if path.is_file():
-            refs[s.stem] = path.read_text(encoding="utf-8")
+        folder = ref_dir or s.parent
+        txt, srt = folder / f"{s.stem}.ref.txt", folder / f"{s.stem}.ref.srt"
+        if txt.is_file():
+            refs[s.stem] = txt.read_text(encoding="utf-8")
+        elif srt.is_file():
+            refs[s.stem] = srt_to_text(srt.read_text(encoding="utf-8"))
     return refs
 
 

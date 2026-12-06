@@ -267,3 +267,12 @@ def _machine() -> int:
     import platform
 
     return {"x86_64": 62, "aarch64": 183, "arm64": 183}.get(platform.machine(), 0)
+
+
+def test_srt_reference_is_read_as_plain_text(tmp_path, wav):
+    (tmp_path / "Sample-A.ref.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:02,000\n مرحبا بكم\n\n"
+        "2\n00:00:02,000 --> 00:00:03,000\n يا جماعة\n",
+        encoding="utf-8",
+    )
+    assert asrbench.load_refs([wav], None) == {"Sample-A": "مرحبا بكم\nيا جماعة"}
