@@ -36,12 +36,13 @@ def wav(tmp_path):
 
 @pytest.fixture
 def fake_whisper(tmp_path):
-    """Behaves like whisper-cli: writes <prefix>.txt and remembers its arguments."""
+    """Behaves like whisper-cli: writes <prefix>.srt and remembers its arguments."""
     return make_script(
         tmp_path / "whisper-cli",
         "import sys\n"
         "a = sys.argv\n"
-        f"open(a[a.index('-of') + 1] + '.txt', 'w').write({TEXT_A!r})\n"
+        f"srt = '1\\n00:00:00,000 --> 00:00:02,000\\n ' + {TEXT_A!r} + '\\n'\n"
+        "open(a[a.index('-of') + 1] + '.srt', 'w').write(srt)\n"
         "open(a[a.index('-of') + 1] + '.args', 'w').write(' '.join(a))\n",
     )
 
@@ -276,3 +277,10 @@ def test_srt_reference_is_read_as_plain_text(tmp_path, wav):
         encoding="utf-8",
     )
     assert asrbench.load_refs([wav], None) == {"Sample-A": "مرحبا بكم\nيا جماعة"}
+
+
+def test_whisper_is_run_with_timestamps_and_srt_output(tmp_path, wav, fake_whisper, fake_audiocpp):
+    run_all(tmp_path, wav, fake_whisper, fake_audiocpp)
+    args = (tmp_path / "out" / "raw" / "Sample-A.whisper-turbo-t2.args").read_text()
+    # -nt (no timestamps) made Whisper drop sentences, so it must never be used.
+    assert "-osrt" in args and "-nt" not in args.split()

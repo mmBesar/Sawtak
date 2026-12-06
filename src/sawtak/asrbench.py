@@ -183,7 +183,7 @@ def run_measured(cmd: list[str], timeout: float | None = None) -> Measured:
 class Variant:
     name: str
     build: Callable[[Path, Path], list[str]]  # (wav, output prefix) -> command line
-    text_in_file: bool  # True: transcript is written to <prefix>.txt; False: printed
+    text_in_file: bool  # True: an SRT is written to <prefix>.srt; False: text is printed
 
 
 def whisper_variants(
@@ -195,7 +195,7 @@ def whisper_variants(
 
             def build(wav, prefix, t=t, prompt=prompt):
                 cmd = [str(binary), "-m", str(model), "-f", str(wav), "-l", "ar", "-t", str(t),
-                       "-otxt", "-of", str(prefix), "-np", "-nt"]  # fmt: skip
+                       "-osrt", "-of", str(prefix), "-np"]  # fmt: skip
                 if prompt:
                     cmd += ["--prompt", prompt]
                 return cmd + extra
@@ -283,7 +283,7 @@ def run_bench(
             (raw / f"{prefix.name}.stderr.txt").write_text(m.stderr, encoding="utf-8")
             if variant.text_in_file:
                 try:
-                    text = Path(f"{prefix}.txt").read_text(encoding="utf-8").strip()
+                    text = srt_to_text(Path(f"{prefix}.srt").read_text(encoding="utf-8"))
                 except OSError:
                     text = ""
             else:
