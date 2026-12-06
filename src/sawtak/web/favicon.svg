@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Sawtak icon: a microphone with sound waves, on a rounded square -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cba6f7"/>
+      <stop offset="1" stop-color="#89b4fa"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="#1e1e2e"/>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="none" stroke="url(#g)" stroke-width="4"/>
+  <rect x="50" y="22" width="28" height="52" rx="14" fill="url(#g)"/>
+  <path d="M38 62a26 26 0 0 0 52 0" fill="none" stroke="url(#g)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M64 88v14M50 102h28" stroke="url(#g)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M24 48q-6 14 0 28M104 48q6 14 0 28" fill="none" stroke="#cba6f7" stroke-width="5" stroke-linecap="round" opacity=".7"/>
+</svg>

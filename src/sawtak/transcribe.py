@@ -12,6 +12,7 @@ timestamps ON (turning them off made Whisper drop sentences), VAD ON, 8 threads.
 
 from __future__ import annotations
 
+import dataclasses
 import fnmatch
 import json
 import queue
@@ -24,12 +25,17 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import srt, terms
+from . import settings as settings_mod
+from . import srt, subsplit, terms
 from .asrbench import _walk, find_binary, find_file, probe_duration
 from .errors import SawtakError
 from .jobs import JobStore
 
 _PROGRESS = re.compile(r"progress\s*=\s*(\d+)\s*%")
+# whisper-cli prints each finished piece as: [00:01:03.140 --> 00:01:07.850]  text
+_SEGMENT = re.compile(r"-->\s*(\d+):(\d{2}):(\d{2})[.,](\d{1,3})\]")
+LOAD_SECONDS = 35  # about how long the model takes to load on the Orange Pi 6
+SLOWNESS = 2.8  # measured: transcribing takes about 2.8x the audio length with 8 threads
 
 
 @dataclass
@@ -115,8 +121,15 @@ def load_terms(home: Path) -> terms.Dictionary:
     return terms.Dictionary.from_text(path.read_text(encoding="utf-8"))
 
 
-def run_job(store: JobStore, job_id: str, engines: Engines) -> None:
+def run_job(
+    store: JobStore,
+    job_id: str,
+    engines: Engines,
+    settings: settings_mod.Settings | None = None,
+) -> None:
     """Run every step of stage 1 for one job. Errors are written to the job, never raised."""
+    settings = settings or settings_mod.load(store.home)
+    engines = dataclasses.replace(engines, threads=settings.threads)
     folder = store.dir(job_id)
     started = time.monotonic()
     current = "prepare"
@@ -146,12 +159,17 @@ def run_job(store: JobStore, job_id: str, engines: Engines) -> None:
         current = "terms"
         store.step(job_id, "terms", status="running")
         dictionary = load_terms(store.home)
-        cues = srt.parse(raw.read_text(encoding="utf-8"))
-        changes: dict[str, list[dict]] = {}
-        for n, cue in enumerate(cues, 1):
-            cue.text, made = dictionary.apply(cue.text)
-            if made:
-                changes[str(n)] = [{"before": c.before, "after": c.after} for c in made]
+        cues, changes = [], {}
+        for cue in srt.parse(raw.read_text(encoding="utf-8")):
+            fixed, made = dictionary.apply(cue.text)
+            pieces = subsplit.split_cue(srt.Cue(cue.start, cue.end, fixed), settings.max_chars)
+            for change in made:  # a fix belongs to the piece that now contains it
+                home = next((p for p in pieces if change.after in p.text), pieces[0])
+                n = len(cues) + pieces.index(home) + 1
+                changes.setdefault(str(n), []).append(
+                    {"before": change.before, "after": change.after}
+                )
+            cues += pieces
         total = sum(len(v) for v in changes.values())
         store.step(job_id, "terms", status="done", pct=100, note=f"{total} fixes")
 
@@ -177,43 +195,76 @@ def run_job(store: JobStore, job_id: str, engines: Engines) -> None:
 def _run_whisper(
     store: JobStore, job_id: str, engines: Engines, wav: Path, folder: Path, seconds: float
 ) -> None:
-    """Start whisper-cli, follow its progress messages, keep its output in log.txt."""
+    """Start whisper-cli and follow how far it got, keeping its messages in log.txt.
+
+    Progress comes from the best source available:
+      1. "progress = N%" messages from whisper-cli,
+      2. the end time of each finished piece it prints (how much audio is done),
+      3. otherwise an estimate from the elapsed time (shown with "about").
+    """
     prefix = folder / "ar.raw"
     cmd = whisper_command(engines, wav, prefix)
     log = folder / "log.txt"
+    seen = {"pct": None, "audio": 0.0}  # filled in by the reader threads
+    lock = threading.Lock()
     with log.open("w", encoding="utf-8") as fh:
         fh.write("$ " + " ".join(cmd) + "\n")
         try:
             proc = subprocess.Popen(
-                cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL, text=True, errors="replace",
             )  # fmt: skip
         except OSError as exc:
             raise SawtakError(f"cannot start whisper: {exc}") from exc
-        first_progress: float | None = None
-        last_pct = -1
-        assert proc.stderr is not None
-        for line in proc.stderr:
-            fh.write(line)
-            m = _PROGRESS.search(line)
-            if not m:
-                continue
-            pct = int(m.group(1))
-            now = time.monotonic()
-            if first_progress is None:
-                first_progress = now
-            if pct != last_pct:
-                last_pct = pct
-                eta = None
-                if pct >= 2 and first_progress is not None and now > first_progress:
-                    eta = round((now - first_progress) / pct * (100 - pct))
-                store.step(job_id, "transcribe", pct=pct, note="")
+
+        def read_stderr() -> None:
+            for line in proc.stderr:  # type: ignore[union-attr]
+                with lock:
+                    fh.write(line)
+                    if m := _PROGRESS.search(line):
+                        seen["pct"] = int(m.group(1))
+
+        def read_stdout() -> None:
+            for line in proc.stdout:  # type: ignore[union-attr]
+                with lock:
+                    fh.write(line)
+                    if m := _SEGMENT.search(line):
+                        h, mi, sec, ms = m.groups()
+                        t = int(h) * 3600 + int(mi) * 60 + int(sec) + int(ms.ljust(3, "0")) / 1000
+                        seen["audio"] = max(seen["audio"], t)
+
+        readers = [threading.Thread(target=f, daemon=True) for f in (read_stderr, read_stdout)]
+        for t in readers:
+            t.start()
+        began, last = time.monotonic(), None
+        while proc.poll() is None:
+            time.sleep(1)
+            elapsed = time.monotonic() - began
+            with lock:
+                pct, audio = seen["pct"], seen["audio"]
+            estimated = False
+            if pct is None and audio > 0 and seconds > 0:
+                pct = int(min(audio / seconds * 100, 99))
+            if pct is None:  # nothing reported yet: estimate from the clock
+                estimated = elapsed > LOAD_SECONDS
+                total = seconds * SLOWNESS * 8 / max(engines.threads, 1)
+                pct = int(min(max(elapsed - LOAD_SECONDS, 0) / max(total, 1) * 100, 95))
+            eta = None
+            if pct >= 2:
+                eta = round(
+                    max(elapsed - (0 if estimated else LOAD_SECONDS), 1) / pct * (100 - pct)
+                )
+            note = "loading the model" if (pct == 0 and elapsed < LOAD_SECONDS) else ""
+            if (pct, estimated, note) != last:
+                last = (pct, estimated, note)
+                store.step(job_id, "transcribe", pct=pct, note=note, estimated=estimated)
                 store.update(job_id, eta_seconds=eta)
+        for t in readers:
+            t.join(2)
         code = proc.wait()
     if code != 0:
         tail = "\n".join(log.read_text(encoding="utf-8").splitlines()[-6:])
         raise SawtakError(f"whisper stopped with exit code {code}:\n{tail}")
-    # whisper-cli names the file <prefix>.srt
     if not (folder / "ar.raw.srt").is_file():
         raise SawtakError("whisper did not write ar.raw.srt")
 

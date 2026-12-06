@@ -21,14 +21,17 @@ from __future__ import annotations
 import difflib
 import json
 import mimetypes
+import os
 import re
 import threading
 import time
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import __version__, srt
+from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
 from .transcribe import Worker, load_terms
@@ -149,9 +152,14 @@ def make_handler(app: App):
                 return self._static(unquote(path[len("/static/") :]))
             if path == "/api/info":
                 return self._json({
-                    "version": __version__, "home": str(app.home),
+                    "version": __version__, "home": str(app.home), "cpus": os.cpu_count() or 4,
                     "engines": app.engines_info(),
+                    "settings": asdict(settings_mod.load(app.home)),
                 })  # fmt: skip
+            if path == "/api/settings":
+                return self._json(asdict(settings_mod.load(app.home)))
+            if path == "/favicon.ico":
+                return self._static("icon-192.png")
             if path == "/api/jobs":
                 return self._json(app.store.list())
             if path == "/api/terms":
@@ -192,6 +200,9 @@ def make_handler(app: App):
 
         def _put(self) -> None:
             path = urlparse(self.path).path
+            if path == "/api/settings":
+                new = settings_mod.save(app.home, json.loads(self._body()))
+                return self._json(asdict(new))
             if path == "/api/terms":
                 (app.home).mkdir(parents=True, exist_ok=True)
                 (app.home / "terms.txt").write_text(self._body().decode("utf-8"), encoding="utf-8")

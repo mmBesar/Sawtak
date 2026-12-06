@@ -39,6 +39,7 @@ const T = {
     language: "اللغة", theme: "المظهر", accent: "لون التمييز", follow: "تتبّع الترجمة أثناء التشغيل", overlay: "إظهار الترجمة فوق الفيديو",
     engine: "المحرك", uploading: "جارٍ الرفع", confirm_del: "حذف هذه المهمة وملفاتها؟", none: "لا توجد مهام بعد", took: "استغرق",
     revert: "تراجع", added: "أُضيفت القاعدة", failed: "تعذر الحفظ",
+    threads: "عدد أنوية المعالج", threads_hint: "الأنوية الأربعة الصغيرة أبطأ؛ جرّب 8 ثم 12 وقارن الوقت.", max_chars: "أقصى طول للترجمة (حرف)", max_hint: "الأطول يُقسَّم تلقائياً للقراءة المريحة.", about: "تقريباً", cores_all: "كل الأنوية",
   },
   en: {
     brand: "Sawtak", dictionary: "Dictionary", settings: "Settings", back: "Back", save: "Save", saved: "Saved", download: "Download SRT",
@@ -57,6 +58,7 @@ const T = {
     language: "Language", theme: "Theme", accent: "Accent colour", follow: "Follow the subtitles while playing", overlay: "Show subtitles over the video",
     engine: "Engine", uploading: "Uploading", confirm_del: "Delete this job and its files?", none: "No jobs yet", took: "took",
     revert: "Undo", added: "Rule added", failed: "Could not save",
+    threads: "CPU cores to use", threads_hint: "The 4 small cores are slower: try 8, then 12, and compare the time.", max_chars: "Longest subtitle (characters)", max_hint: "Longer ones are split automatically for easy reading.", about: "about", cores_all: "all cores",
   },
 };
 
@@ -142,6 +144,17 @@ function renderSettings() {
   body.append(el("div", { class: "field" }, el("label", {}, tr("accent")), sw));
   const check = (label, key) => el("label", { class: "row" }, el("input", { type: "checkbox", checked: prefs[key], onchange: (e) => { prefs[key] = e.target.checked; store.set(key, prefs[key]); updateOverlay(); } }), label);
   body.append(check(tr("follow"), "follow"), check(tr("overlay"), "overlay"));
+  if (info && info.settings) {
+    const cpus = info.cpus || 8;
+    const threadOpts = Array.from({ length: cpus }, (_, i) => [String(i + 1), i + 1 === cpus ? `${i + 1} (${tr("cores_all")})` : String(i + 1)]);
+    const saveSetting = async (k, v) => { try { info.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ [k]: Number(v) }) }); toast(tr("saved")); } catch (e) { toast(tr("failed")); } };
+    const f1 = sel(tr("threads"), String(info.settings.threads), threadOpts, (v) => saveSetting("threads", v));
+    f1.append(el("div", { class: "hint" }, tr("threads_hint")));
+    const f2 = el("div", { class: "field" }, el("label", {}, tr("max_chars")),
+      el("input", { type: "number", min: "20", max: "120", value: String(info.settings.max_chars), class: "num", onchange: (e) => saveSetting("max_chars", e.target.value) }),
+      el("div", { class: "hint" }, tr("max_hint")));
+    body.append(f1, f2);
+  }
   if (info && info.engines) {
     const g = info.engines;
     body.append(el("div", { class: "field" }, el("label", {}, tr("engine")),
@@ -170,7 +183,7 @@ const sources = {}; // EventSource per running job
 
 function stepPill(s) {
   const label = tr("st_" + s.key);
-  const extra = s.key === "transcribe" && s.status === "running" ? ` ${s.pct ?? 0}%` : "";
+  const extra = s.key === "transcribe" && s.status === "running" ? ` ${s.estimated ? "~" : ""}${s.pct ?? 0}%` : "";
   return el("span", { class: "step " + s.status }, el("i", { class: "dot" }), label + extra);
 }
 function jobCard(j) {

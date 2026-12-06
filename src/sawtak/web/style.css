@@ -39,7 +39,7 @@ body {
 .top { display:flex; align-items:center; gap:.8rem; padding:.7rem 1.2rem; background:var(--mantle);
   position:sticky; top:0; z-index:5; border-bottom:1px solid var(--s0); }
 .brand { display:flex; align-items:baseline; gap:.5rem; font-size:1.2rem; }
-.brand .logo { font-size:1.4rem; }
+.brand .logo { width:34px; height:34px; align-self:center; border-radius:9px; }
 .brand small { color:var(--sub); }
 main { max-width:1000px; margin:0 auto; padding:1.2rem; }
 
@@ -148,3 +148,4 @@ html[dir="rtl"] .drawer { transform:translateX(-105%); }
   padding:.6rem 1.1rem; border-radius:12px; z-index:50; transform:translateY(150%); opacity:0; transition:transform .35s var(--ease), opacity .35s; }
 .toast.show { transform:none; opacity:1; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+.field input.num { width:100%; font:inherit; color:var(--text); background:var(--base); border:1px solid var(--s1); border-radius:10px; padding:.5rem; }

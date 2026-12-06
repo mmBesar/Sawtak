@@ -23,6 +23,7 @@ import threading
 from pathlib import Path
 
 from . import __version__, asrbench, doctor, licences, manifest, netguard, server, transcribe
+from . import settings as settings_mod
 from .backends import Backend, HFBackend
 from .errors import SawtakError
 from .fetch import GIB, PlanItem, build_plan, run_fetch, sync
@@ -256,7 +257,7 @@ def _engines_getter(args: argparse.Namespace):
                     whisper_bin=Path(args.whisper_bin) if args.whisper_bin else None,
                     whisper_model=Path(args.whisper_model) if args.whisper_model else None,
                     vad_model=Path(args.vad_model) if args.vad_model else None,
-                    threads=args.threads,
+                    threads=args.threads or 8,
                     extra=args.extra_whisper.split(),
                 )
             )
@@ -276,7 +277,10 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
     job_id = transcribe.add_media(store, src)
     print(f"Transcribing {src.name} (job {job_id}) ... this can take a while.")
     last = ""
-    thread = threading.Thread(target=transcribe.run_job, args=(store, job_id, engines))
+    options = settings_mod.load(home)
+    if args.threads:  # a number given on the command line wins for this run
+        options.threads = args.threads
+    thread = threading.Thread(target=transcribe.run_job, args=(store, job_id, engines, options))
     thread.start()
     while thread.is_alive():
         job = store.get(job_id)
@@ -317,7 +321,9 @@ def _engine_options(sp: argparse.ArgumentParser) -> None:
     sp.add_argument("--whisper-bin", help="path to whisper-cli")
     sp.add_argument("--whisper-model", help="path to ggml-large-v3-turbo.bin")
     sp.add_argument("--vad-model", help="path to the Silero VAD model (found automatically)")
-    sp.add_argument("--threads", type=int, default=8, help="CPU threads for Whisper (default 8)")
+    sp.add_argument(
+        "--threads", type=int, help="CPU threads for Whisper (default: the Settings value, 8)"
+    )
     sp.add_argument("--extra-whisper", default="", help="extra whisper-cli flags, in quotes")
 
 

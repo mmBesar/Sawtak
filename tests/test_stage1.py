@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
 import subprocess
 import sys
@@ -244,5 +245,92 @@ def test_a_job_that_was_running_when_the_server_stopped_is_marked(tmp_path, engi
     httpd, _base, _app = start_in_thread(tmp_path / "home", lambda: engines)
     try:
         assert store.get(job["id"])["error"] == "interrupted by a restart"
+    finally:
+        httpd.shutdown()
+
+
+# ---- subtitle splitting, settings, threads -----------------------------------
+
+LONG = (
+    "واحدة من اهم التغييرات اللي حصلت في فيدورا 45 هي ان التحقق من توقيعات الحزم "
+    "بقى الزامي بشكل افتراضي على مستوى أر بي إم نفسه"
+)
+
+
+def test_long_subtitles_are_split_into_short_ones():
+    from sawtak.subsplit import split_cue, split_text
+
+    pieces = split_text(LONG, 42)
+    assert len(pieces) >= 3 and " ".join(pieces) == LONG  # nothing lost or reordered
+    assert max(len(p) for p in pieces) <= 42 * 1.25  # balanced, close to the limit
+    assert split_text("قصير", 42) == ["قصير"]
+    cues = split_cue(srt.Cue(10.0, 19.0, LONG), 42)
+    assert cues[0].start == 10.0 and cues[-1].end == 19.0
+    assert all(a.end == b.start for a, b in zip(cues, cues[1:], strict=False))  # no gaps
+
+
+def test_splitting_prefers_good_break_points():
+    from sawtak.subsplit import split_text
+
+    first = split_text("هنشوف التحديث الجديد، وبعد كده هنجرب الأداة", 25)[0]
+    assert first.endswith("،")  # cut at the comma
+
+
+def test_settings_are_kept_in_range_and_saved(tmp_path):
+    from sawtak import settings
+
+    s = settings.save(tmp_path, {"threads": 999, "max_chars": 5, "bogus": 1})
+    assert 1 <= s.threads <= 64 and s.max_chars == 20
+    assert settings.load(tmp_path) == s
+    assert settings.load(tmp_path / "missing").threads == min(8, os.cpu_count() or 4)
+
+
+def test_job_uses_the_threads_and_the_split_from_settings(tmp_path, wav, engines):
+    from sawtak import settings
+
+    store = JobStore(tmp_path / "home")
+    settings.save(store.home, {"threads": 2, "max_chars": 20})
+    job_id = add_media(store, wav)
+    run_job(store, job_id, engines)
+    folder = store.dir(job_id)
+    args = (folder / "ar.raw.args").read_text()
+    assert "-t 2" in args
+    cues = srt.parse((folder / "ar.auto.srt").read_text(encoding="utf-8"))
+    assert len(cues) > 2  # the two short fake subtitles were cut further
+    changes = json.loads((folder / "changes.json").read_text(encoding="utf-8"))
+    for n, items in changes.items():  # every fix is listed under the piece that holds it
+        assert all(i["after"] in cues[int(n) - 1].text for i in items)
+
+
+def test_progress_comes_from_printed_segments_when_there_are_no_progress_lines(
+    tmp_path, wav, engines
+):
+    engines.whisper_bin = make_script(
+        tmp_path / "quiet",
+        "import sys, time\n"
+        "a = sys.argv\n"
+        "print('[00:00:00.000 --> 00:00:01.000]  hello'); sys.stdout.flush()\n"
+        "time.sleep(1.5)\n"
+        f"open(a[a.index('-of') + 1] + '.srt', 'w').write({SRT_TEXT!r})\n",
+    )
+    store = JobStore(tmp_path / "home")
+    job_id = add_media(store, wav)
+    run_job(store, job_id, engines)
+    assert store.get(job_id)["status"] == "done"
+    assert "hello" in (store.dir(job_id) / "log.txt").read_text(encoding="utf-8")
+
+
+def test_settings_over_the_web_and_the_icon(tmp_path, engines):
+    httpd, base, _app = start_in_thread(tmp_path / "home", lambda: engines)
+    try:
+        info = json.loads(_call(base + "/api/info")[2])
+        assert info["cpus"] >= 1 and info["settings"]["threads"] == min(8, os.cpu_count() or 4)
+        out = json.loads(
+            _call(base + "/api/settings", json.dumps({"threads": 1}).encode(), "PUT")[2]
+        )
+        assert out["threads"] == 1
+        assert json.loads(_call(base + "/api/settings")[2])["threads"] == 1
+        assert _call(base + "/favicon.ico")[2].startswith(b"\x89PNG")
+        assert b"<svg" in _call(base + "/static/favicon.svg")[2]
     finally:
         httpd.shutdown()
