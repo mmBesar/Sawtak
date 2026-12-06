@@ -62,8 +62,8 @@ synthetic or altered audio before publishing a dub.
 | Stage | What you get | State |
 |---|---|---|
 | **0 · Foundation** | `doctor` hardware check, licence-gated model store | 🚧 step 0.1 (this) |
-| 1 · Arabic transcription | `video.ar.srt` / `.vtt` | planned |
-| 2 · Arabic audit | web editor, approved SRT, glossary | planned |
+| 1 · Arabic subtitles | `video.ar.srt` via `sawtak transcribe` or the web page | ✅ working |
+| 2 · Arabic audit | web editor with video player, term dictionary that learns | ✅ working |
 | 3 · Translation | `video.en.srt` | planned |
 | 4 · English audit | approved English SRT | planned |
 | 5 · Your voice | cloned-voice listening test, chosen TTS | planned |
@@ -109,6 +109,8 @@ sawtak models verify                            # re-hash everything on disk
 | Command | Network | What it does |
 |---|---|---|
 | `sawtak doctor [--json]` | no | CPU, RAM, swap, disk, ffmpeg, GPU/compute devices, plain-language findings |
+| `sawtak serve [--port 8080]` | no | the web page: upload, live progress, audit editor, dictionary, themes |
+| `sawtak transcribe FILE` | no | stage 1 from the terminal: any audio/video in, `FILE.ar.srt` out |
 | `sawtak asr-bench AUDIO...` | no | run whisper.cpp and QwenCleo (audio.cpp) on your audio; speed, RAM, word-level differences |
 | `sawtak models check` | no | licence gate over the manifest |
 | `sawtak models list` | no | manifest models and what is on disk |
@@ -118,6 +120,21 @@ sawtak models verify                            # re-hash everything on disk
 | `sawtak models path ID` | no | folder of an installed model |
 | `sawtak models status` | no | store location, disk use, data used |
 | `sawtak models export/import PATH` | no | copy models between stores |
+
+## Using it (stage 1: Arabic subtitles)
+
+```bash
+sawtak serve --search /mnt/data/ai          # then open http://<board-ip>:8080
+sawtak transcribe talk.mp4 --search /mnt/data/ai   # or from the terminal
+```
+
+Needs `whisper-cli` (whisper.cpp), `ggml-large-v3-turbo.bin` and ffmpeg. The Silero VAD model is
+found automatically if it is under a `--search` folder. Settings come from real measurements
+on channel audio: timestamps on, VAD on, 8 threads. **No password:** use it on a trusted network.
+
+Your **term dictionary** (`terms.txt`, in `$SAWTAK_HOME`) fixes English words that the engine
+spells wrongly. Every change it makes is highlighted in the audit editor and can be undone,
+and words you fix by hand are offered as new dictionary rules.
 
 ## Comparing speech engines on your own audio
 

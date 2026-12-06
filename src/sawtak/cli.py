@@ -17,13 +17,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
+import threading
 from pathlib import Path
 
-from . import __version__, asrbench, doctor, licences, manifest, netguard
+from . import __version__, asrbench, doctor, licences, manifest, netguard, server, transcribe
 from .backends import Backend, HFBackend
 from .errors import SawtakError
 from .fetch import GIB, PlanItem, build_plan, run_fetch, sync
+from .jobs import JobStore, default_home
 from .store import Store, default_root
 
 
@@ -239,6 +242,85 @@ def cmd_asr_bench(args: argparse.Namespace) -> int:
     return 0
 
 
+def _engines_getter(args: argparse.Namespace):
+    """Find whisper once it is first needed, then remember it (searching the disk is slow)."""
+    search = [Path(s) for s in args.search]
+    search += [Path(s) for s in os.environ.get("SAWTAK_SEARCH", "").split(os.pathsep) if s]
+    cache: list[transcribe.Engines] = []
+
+    def get() -> transcribe.Engines:
+        if not cache:
+            cache.append(
+                transcribe.Engines.find(
+                    search,
+                    whisper_bin=Path(args.whisper_bin) if args.whisper_bin else None,
+                    whisper_model=Path(args.whisper_model) if args.whisper_model else None,
+                    vad_model=Path(args.vad_model) if args.vad_model else None,
+                    threads=args.threads,
+                    extra=args.extra_whisper.split(),
+                )
+            )
+        return cache[0]
+
+    return get
+
+
+def cmd_transcribe(args: argparse.Namespace) -> int:
+    """Stage 1 from the command line: one file in, <file>.ar.srt out."""
+    src = Path(args.media)
+    if not src.is_file():
+        raise SawtakError(f"file not found: {src}")
+    engines = _engines_getter(args)()
+    home = Path(args.home) if args.home else default_home()
+    store = JobStore(home)
+    job_id = transcribe.add_media(store, src)
+    print(f"Transcribing {src.name} (job {job_id}) ... this can take a while.")
+    last = ""
+    thread = threading.Thread(target=transcribe.run_job, args=(store, job_id, engines))
+    thread.start()
+    while thread.is_alive():
+        job = store.get(job_id)
+        running = [s for s in job["steps"] if s["status"] == "running"]
+        if running:
+            s = running[0]
+            pct = f" {s['pct']}%" if s["pct"] is not None else ""
+            eta = f", about {job['eta_seconds']} s left" if job.get("eta_seconds") else ""
+            line = f"  {s['label']}{pct} {s['note']}{eta}".rstrip()
+            if line != last:
+                print(line)
+                last = line
+        thread.join(2)
+    job = store.get(job_id)
+    if job["status"] != "done":
+        raise SawtakError(job["error"] or "transcription failed")
+    out = Path(args.out) if args.out else src.with_suffix(".ar.srt")
+    shutil.copyfile(store.dir(job_id) / "ar.auto.srt", out)
+    fixes = store.dir(job_id) / "changes.json"
+    print(f"Done in {job.get('took', 0)} s: {out}")
+    print(f"Automatic term fixes are listed in {fixes}")
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    home = Path(args.home) if args.home else default_home()
+    server.serve(home, _engines_getter(args), args.host, args.port)
+    return 0
+
+
+def _engine_options(sp: argparse.ArgumentParser) -> None:
+    """Options shared by every command that runs the speech engine."""
+    sp.add_argument("--home", help="where jobs and the dictionary live (default: $SAWTAK_HOME)")
+    sp.add_argument(
+        "--search", action="append", default=[], metavar="DIR",
+        help="folder to look for whisper-cli and models (repeatable; or $SAWTAK_SEARCH)",
+    )  # fmt: skip
+    sp.add_argument("--whisper-bin", help="path to whisper-cli")
+    sp.add_argument("--whisper-model", help="path to ggml-large-v3-turbo.bin")
+    sp.add_argument("--vad-model", help="path to the Silero VAD model (found automatically)")
+    sp.add_argument("--threads", type=int, default=8, help="CPU threads for Whisper (default 8)")
+    sp.add_argument("--extra-whisper", default="", help="extra whisper-cli flags, in quotes")
+
+
 # ---- argument parsing ------------------------------------------------------------
 
 
@@ -291,6 +373,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="run just one engine",
     )
     b.set_defaults(func=cmd_asr_bench, network=False)
+
+    t = sub.add_parser("transcribe", help="stage 1: audio or video -> Arabic subtitles (.ar.srt)")
+    t.add_argument("media", help="audio or video file")
+    t.add_argument("--out", help="where to write the SRT (default: next to the media)")
+    _engine_options(t)
+    t.set_defaults(func=cmd_transcribe, network=False)
+
+    sv = sub.add_parser("serve", help="the web page (upload, live progress, audit editor)")
+    sv.add_argument("--host", default="0.0.0.0", help="address to listen on (default 0.0.0.0)")
+    sv.add_argument("--port", type=int, default=8080)
+    _engine_options(sv)
+    sv.set_defaults(func=cmd_serve, network=False)
 
     m = sub.add_parser("models", help="manage the model store").add_subparsers(
         dest="action", required=True

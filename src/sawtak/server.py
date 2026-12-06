@@ -1,0 +1,375 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The Sawtak web page and its small JSON API (Python standard library only).
+
+Open it from any device on your network. There is NO password: use it on a trusted
+network only (or put a reverse proxy with login in front of it).
+
+    GET  /                        the page
+    GET  /api/info                version, engines, folders
+    GET  /api/jobs                all jobs            POST /api/jobs?name=x.mp4  (file as body)
+    GET  /api/jobs/<id>           one job             DELETE /api/jobs/<id>
+    GET  /api/jobs/<id>/events    live progress (server-sent events)
+    GET  /api/jobs/<id>/media     the original file (supports seeking)
+    GET  /api/jobs/<id>/cues      subtitles + automatic changes   PUT = save your edits
+    GET  /api/jobs/<id>/srt       download the subtitles
+    GET  /api/terms               the dictionary text             PUT = replace it
+    POST /api/terms/add           {"before": ..., "after": ...}   add one rule
+"""
+
+from __future__ import annotations
+
+import difflib
+import json
+import mimetypes
+import re
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+from . import __version__, srt
+from .errors import SawtakError
+from .jobs import JobStore
+from .transcribe import Worker, load_terms
+
+WEB = Path(__file__).parent / "web"
+MAX_JSON = 4 * 1024 * 1024  # edits and dictionary are small text
+CHUNK = 1024 * 1024
+
+
+def suggestions(auto: str, reviewed: str) -> list[dict]:
+    """Word swaps you made (e.g. "فدورة" -> "فيدورا"), offered as new dictionary rules."""
+    a, b = auto.split(), reviewed.split()
+    out = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "replace" and 0 < i2 - i1 <= 3 and 0 < j2 - j1 <= 3:
+            out.append({"before": " ".join(a[i1:i2]), "after": " ".join(b[j1:j2])})
+    return out
+
+
+class App:
+    """Everything the request handlers share."""
+
+    def __init__(self, home: Path, engines_getter, host: str, port: int):
+        self.home = home
+        self.store = JobStore(home)
+        self.engines_getter = engines_getter
+        self.worker = Worker(self.store, engines_getter)
+        self.host, self.port = host, port
+        self._fail_interrupted()
+
+    def _fail_interrupted(self) -> None:
+        """A job that was running when the server stopped cannot be resumed: say so."""
+        for job in self.store.list():
+            if job["status"] in ("running", "queued"):
+                self.store.update(job["id"], status="error", error="interrupted by a restart")
+
+    def engines_info(self) -> dict:
+        try:
+            return {"ok": True, **self.engines_getter().describe()}
+        except SawtakError as exc:
+            return {"ok": False, "error": str(exc)}
+
+
+def make_handler(app: App):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = f"Sawtak/{__version__}"
+        protocol_version = "HTTP/1.1"
+
+        # ---- small helpers ----
+        def log_message(self, fmt, *args):  # quiet by default
+            pass
+
+        def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, data, code: int = 200) -> None:
+            self._send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
+
+        def _error(self, code: int, message: str) -> None:
+            self._json({"error": message}, code)
+
+        def _body(self) -> bytes:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_JSON:
+                raise SawtakError("request too large")
+            return self.rfile.read(n)
+
+        def _job(self, job_id: str) -> dict:
+            return app.store.get(job_id)
+
+        # ---- routing ----
+        def do_GET(self):
+            try:
+                self._get()
+            except SawtakError as exc:
+                self._error(404, str(exc))
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def do_POST(self):
+            try:
+                self._post()
+            except SawtakError as exc:
+                self._error(400, str(exc))
+            except (ValueError, KeyError) as exc:
+                self._error(400, f"bad request: {exc}")
+
+        def do_PUT(self):
+            try:
+                self._put()
+            except SawtakError as exc:
+                self._error(400, str(exc))
+            except (ValueError, KeyError) as exc:
+                self._error(400, f"bad request: {exc}")
+
+        def do_DELETE(self):
+            try:
+                m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})", urlparse(self.path).path)
+                if not m:
+                    return self._error(404, "not found")
+                app.store.delete(m.group(1))
+                self._json({"ok": True})
+            except SawtakError as exc:
+                self._error(400, str(exc))
+
+        def _get(self) -> None:
+            path = urlparse(self.path).path
+            if path in ("/", "/index.html"):
+                return self._static("index.html")
+            if path.startswith("/static/"):
+                return self._static(unquote(path[len("/static/") :]))
+            if path == "/api/info":
+                return self._json({
+                    "version": __version__, "home": str(app.home),
+                    "engines": app.engines_info(),
+                })  # fmt: skip
+            if path == "/api/jobs":
+                return self._json(app.store.list())
+            if path == "/api/terms":
+                load_terms(app.home)  # makes the file on first use
+                text = (app.home / "terms.txt").read_text(encoding="utf-8")
+                return self._send(200, text.encode(), "text/plain; charset=utf-8")
+            m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})(?:/(\w+))?", path)
+            if not m:
+                return self._error(404, "not found")
+            job_id, what = m.groups()
+            state = self._job(job_id)
+            if what is None:
+                return self._json(state)
+            if what == "events":
+                return self._events(job_id)
+            if what == "media":
+                return self._media(job_id, state)
+            if what == "cues":
+                return self._json(self._cues(job_id))
+            if what == "srt":
+                return self._download_srt(job_id, state)
+            return self._error(404, "not found")
+
+        def _post(self) -> None:
+            url = urlparse(self.path)
+            if url.path == "/api/jobs":
+                return self._upload(parse_qs(url.query).get("name", ["media"])[0])
+            if url.path == "/api/terms/add":
+                data = json.loads(self._body())
+                before, after = data["before"].strip(), data["after"].strip()
+                if not before or not after or "=" in before:
+                    raise SawtakError("a rule needs a wrong word and a right word")
+                load_terms(app.home)
+                with (app.home / "terms.txt").open("a", encoding="utf-8") as fh:
+                    fh.write(f"{before} = {after}\n")
+                return self._json({"ok": True})
+            self._error(404, "not found")
+
+        def _put(self) -> None:
+            path = urlparse(self.path).path
+            if path == "/api/terms":
+                (app.home).mkdir(parents=True, exist_ok=True)
+                (app.home / "terms.txt").write_text(self._body().decode("utf-8"), encoding="utf-8")
+                return self._json({"ok": True})
+            m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/cues", path)
+            if not m:
+                return self._error(404, "not found")
+            self._save_cues(m.group(1), json.loads(self._body()))
+
+        # ---- pieces ----
+        def _static(self, name: str) -> None:
+            target = (WEB / name).resolve()
+            if WEB.resolve() not in target.parents or not target.is_file():
+                return self._error(404, "not found")
+            ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            if ctype.startswith("text/") or ctype in ("application/javascript", "image/svg+xml"):
+                ctype += "; charset=utf-8"
+            self._send(200, target.read_bytes(), ctype)
+
+        def _upload(self, name: str) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0:
+                raise SawtakError("empty upload")
+            state = app.store.create(name)
+            folder = app.store.dir(state["id"])
+            ext = Path(state["name"]).suffix.lower()
+            ext = ext if re.fullmatch(r"\.\w{1,6}", ext) else ".bin"
+            target = folder / f"media{ext}"
+            try:
+                left = length
+                with target.open("wb") as fh:
+                    while left > 0:
+                        chunk = self.rfile.read(min(CHUNK, left))
+                        if not chunk:
+                            raise SawtakError("upload was cut off")
+                        fh.write(chunk)
+                        left -= len(chunk)
+            except Exception:
+                app.store.delete(state["id"])
+                raise
+            app.store.update(state["id"], media=target.name)
+            app.worker.submit(state["id"])
+            self._json(app.store.get(state["id"]), 201)
+
+        def _events(self, job_id: str) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            seen, idle = -1, 0
+            while True:
+                state = app.store.get(job_id)
+                if state["version"] != seen:
+                    seen, idle = state["version"], 0
+                    self.wfile.write(f"data: {json.dumps(state, ensure_ascii=False)}\n\n".encode())
+                    self.wfile.flush()
+                    if state["status"] in ("done", "error"):
+                        return
+                else:
+                    idle += 1
+                    if idle % 20 == 0:  # keep the connection alive
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+                time.sleep(0.5)
+
+        def _media(self, job_id: str, state: dict) -> None:
+            path = app.store.dir(job_id) / state["media"]
+            if not state["media"] or not path.is_file():
+                raise SawtakError("no media")
+            size = path.stat().st_size
+            start, end, code = 0, size - 1, 200
+            rng = self.headers.get("Range")
+            if rng and (m := re.fullmatch(r"bytes=(\d*)-(\d*)", rng.strip())):
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = int(m.group(2)) if m.group(2) else size - 1
+                elif m.group(2):  # last N bytes
+                    start = max(size - int(m.group(2)), 0)
+                end = min(end, size - 1)
+                code = 206
+            if start > end:
+                return self._error(416, "bad range")
+            self.send_response(code)
+            ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.end_headers()
+            with path.open("rb") as fh:
+                fh.seek(start)
+                left = end - start + 1
+                while left > 0:
+                    data = fh.read(min(CHUNK, left))
+                    if not data:
+                        break
+                    self.wfile.write(data)
+                    left -= len(data)
+
+        def _cues(self, job_id: str) -> dict:
+            folder = app.store.dir(job_id)
+            reviewed, auto = folder / "ar.reviewed.srt", folder / "ar.auto.srt"
+            source = reviewed if reviewed.is_file() else auto
+            if not source.is_file():
+                raise SawtakError("no subtitles yet")
+            cues = srt.parse(source.read_text(encoding="utf-8"))
+            changes = {}
+            if (folder / "changes.json").is_file():
+                changes = json.loads((folder / "changes.json").read_text(encoding="utf-8"))
+            return {
+                "source": "reviewed" if source == reviewed else "auto",
+                "cues": [
+                    {"n": n, "start": c.start, "end": c.end, "text": c.text,
+                     "changes": changes.get(str(n), []) if source == auto else []}
+                    for n, c in enumerate(cues, 1)
+                ],
+            }  # fmt: skip
+
+        def _save_cues(self, job_id: str, data: dict) -> None:
+            folder = app.store.dir(job_id)
+            cues = [
+                srt.Cue(float(c["start"]), float(c["end"]), str(c["text"]).strip())
+                for c in data["cues"]
+            ]
+            (folder / "ar.reviewed.srt").write_text(srt.format(cues), encoding="utf-8")
+            found: list[dict] = []
+            auto = folder / "ar.auto.srt"
+            if auto.is_file():
+                before = srt.parse(auto.read_text(encoding="utf-8"))
+                if len(before) == len(cues):  # same number of lines: compare line by line
+                    for old, new in zip(before, cues, strict=True):
+                        found += suggestions(old.text, new.text)
+            seen, unique = set(), []
+            for s in found:
+                key = (s["before"], s["after"])
+                if key not in seen:
+                    seen.add(key)
+                    unique.append(s)
+            self._json({"ok": True, "suggestions": unique})
+
+        def _download_srt(self, job_id: str, state: dict) -> None:
+            folder = app.store.dir(job_id)
+            src = folder / "ar.reviewed.srt"
+            if not src.is_file():
+                src = folder / "ar.auto.srt"
+            if not src.is_file():
+                raise SawtakError("no subtitles yet")
+            stem = Path(state["name"]).stem
+            quoted = re.sub(r"[^\w.\-]", "_", stem, flags=re.UNICODE) or "subtitles"
+            self._send(
+                200, src.read_bytes(), "application/x-subrip; charset=utf-8",
+                {"Content-Disposition": f'attachment; filename="{quoted}.ar.srt"'},
+            )  # fmt: skip
+
+    return Handler
+
+
+def serve(home: Path, engines_getter, host: str = "0.0.0.0", port: int = 8080) -> None:
+    """Run the web page until Ctrl+C."""
+    app = App(home, engines_getter, host, port)
+    httpd = ThreadingHTTPServer((host, port), make_handler(app))
+    httpd.daemon_threads = True
+    print(f"Sawtak is running: http://{host if host != '0.0.0.0' else 'localhost'}:{port}")
+    print("No password is set: use this on a trusted network only.  Ctrl+C stops it.")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nstopped")
+    finally:
+        httpd.server_close()
+
+
+def start_in_thread(home: Path, engines_getter, host="127.0.0.1", port=0):
+    """For tests: start on a free port, return (httpd, base_url, app)."""
+    app = App(home, engines_getter, host, port)
+    httpd = ThreadingHTTPServer((host, port), make_handler(app))
+    httpd.daemon_threads = True
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, f"http://{host}:{httpd.server_address[1]}", app

@@ -1,0 +1,248 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Stage 1 (Arabic subtitles): SRT, dictionary, the job pipeline and the web server."""
+
+from __future__ import annotations
+
+import json
+import stat
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+from sawtak import srt, terms
+from sawtak.jobs import JobStore
+from sawtak.server import start_in_thread, suggestions
+from sawtak.transcribe import Engines, add_media, run_job, whisper_command
+
+SRT_TEXT = (
+    "1\n00:00:00,000 --> 00:00:02,500\n ننتقل بقى الى فدورة 45\n\n"
+    "2\n00:00:02,500 --> 00:00:04,000\n واستخدام ربي ام\n"
+)
+
+
+def make_script(path, body):
+    path.write_text(f"#!{sys.executable}\n{body}")
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    return path
+
+
+@pytest.fixture
+def fake_whisper(tmp_path):
+    """Acts like whisper-cli: prints progress to stderr, writes <prefix>.srt."""
+    return make_script(
+        tmp_path / "whisper-cli",
+        "import sys\n"
+        "a = sys.argv\n"
+        "for p in (10, 50, 100):\n"
+        "    sys.stderr.write(f'whisper_print_progress_callback: progress = {p:3d}%\\n')\n"
+        f"open(a[a.index('-of') + 1] + '.srt', 'w').write({SRT_TEXT!r})\n"
+        "open(a[a.index('-of') + 1] + '.args', 'w').write(' '.join(a))\n",
+    )
+
+
+@pytest.fixture
+def engines(tmp_path, fake_whisper):
+    model = tmp_path / "ggml-large-v3-turbo.bin"
+    model.write_text("fake")
+    return Engines(fake_whisper, model, None, threads=3)
+
+
+@pytest.fixture
+def wav(tmp_path):
+    path = tmp_path / "talk.wav"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+         "-ar", "48000", "-ac", "2", str(path)],
+        check=True,
+    )  # fmt: skip
+    return path
+
+
+# ---- SRT ---------------------------------------------------------------------
+
+
+def test_srt_round_trip_and_tolerance():
+    cues = srt.parse(SRT_TEXT)
+    assert [c.text for c in cues] == ["ننتقل بقى الى فدورة 45", "واستخدام ربي ام"]
+    assert cues[0].end == 2.5
+    assert srt.parse(srt.format(cues)) == cues
+    # Windows line ends, a missing number and a dot instead of a comma are all accepted.
+    assert srt.parse("00:00:01.5 --> 00:00:02,0\r\nhi\r\n")[0].start == 1.5
+    assert srt.format_time(3725.04) == "01:02:05,040"
+
+
+# ---- dictionary --------------------------------------------------------------
+
+
+def test_dictionary_fixes_whole_words_and_reports_changes():
+    d = terms.Dictionary.from_text("فدورة = فيدورا\nربي ام = أر بي إم\n# comment\n")
+    text, changes = d.apply("في فدورة واستخدام ربي ام")
+    assert text == "في فيدورا واستخدام أر بي إم"
+    assert {(c.before, c.after) for c in changes} == {("فدورة", "فيدورا"), ("ربي ام", "أر بي إم")}
+
+
+def test_dictionary_keeps_a_one_letter_prefix_and_ignores_parts_of_words():
+    d = terms.Dictionary.from_text("فدورة = فيدورا\nتوقعات = توقيعات")
+    assert d.apply("وفدورة")[0] == "وفيدورا"  # "and Fedora"
+    assert d.apply("بفدورة")[0] == "بفيدورا"
+    assert d.apply("فدورةx")[0] == "فدورةx"  # not a whole word
+    assert d.apply("متوقعات")[0] == "متوقعات"  # "expectations" must stay
+
+
+def test_longest_rule_wins_and_latin_is_case_insensitive():
+    d = terms.Dictionary.from_text("دي انه = دي إن إف\nانه = إنه\nrpm = أر بي إم")
+    assert d.apply("والفرق ان دي انه فعلا")[0] == "والفرق ان دي إن إف فعلا"
+    assert d.apply("the RPM tool")[0] == "the أر بي إم tool"
+
+
+def test_the_built_in_dictionary_loads():
+    rules = terms.parse_rules(terms.default_text())
+    assert ("فدورة", "فيدورا") in rules and len(rules) > 10
+
+
+# ---- pipeline ----------------------------------------------------------------
+
+
+def test_whisper_command_uses_the_measured_settings(engines, tmp_path):
+    engines.vad_model = tmp_path / "vad.bin"
+    cmd = whisper_command(engines, tmp_path / "a.wav", tmp_path / "out")
+    assert "-osrt" in cmd and "-pp" in cmd and "--vad" in cmd and "-nt" not in cmd
+    assert cmd[cmd.index("-t") + 1] == "3" and cmd[cmd.index("-l") + 1] == "ar"
+
+
+def test_a_job_runs_all_steps(tmp_path, wav, engines):
+    store = JobStore(tmp_path / "home")
+    job_id = add_media(store, wav)
+    run_job(store, job_id, engines)
+    job = store.get(job_id)
+    assert job["status"] == "done" and all(s["status"] == "done" for s in job["steps"])
+    folder = store.dir(job_id)
+    auto = (folder / "ar.auto.srt").read_text(encoding="utf-8")
+    assert "فيدورا" in auto and "أر بي إم" in auto
+    assert "فدورة" in (folder / "ar.raw.srt").read_text(encoding="utf-8")  # raw stays untouched
+    changes = json.loads((folder / "changes.json").read_text(encoding="utf-8"))
+    assert changes["1"][0] == {"before": "فدورة", "after": "فيدورا"}
+    assert (store.home / "terms.txt").is_file()  # the dictionary is created on first use
+
+
+def test_a_failing_engine_ends_in_a_readable_error(tmp_path, wav, engines):
+    engines.whisper_bin = make_script(
+        tmp_path / "bad", "import sys\nsys.stderr.write('boom\\n')\nsys.exit(2)\n"
+    )
+    store = JobStore(tmp_path / "home")
+    job_id = add_media(store, wav)
+    run_job(store, job_id, engines)
+    job = store.get(job_id)
+    assert job["status"] == "error" and "exit code 2" in job["error"] and "boom" in job["error"]
+
+
+def test_an_unreadable_file_is_reported(tmp_path, engines):
+    junk = tmp_path / "junk.mp4"
+    junk.write_text("not media")
+    store = JobStore(tmp_path / "home")
+    job_id = add_media(store, junk)
+    run_job(store, job_id, engines)
+    job = store.get(job_id)
+    assert job["status"] == "error" and "ffmpeg" in job["error"]
+
+
+def test_job_names_are_made_safe(tmp_path):
+    store = JobStore(tmp_path)
+    assert store.create("../../etc/passwd")["name"] == "passwd"
+    with pytest.raises(Exception, match="bad job id"):
+        store.dir("../x")
+
+
+def test_suggestions_only_for_small_word_swaps():
+    assert suggestions("في فدورة 45", "في فيدورا 45") == [{"before": "فدورة", "after": "فيدورا"}]
+    assert suggestions("a b c", "a b c") == []
+
+
+# ---- the web server ----------------------------------------------------------
+
+
+def _call(url, data=None, method=None, headers=None):
+    req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        body = r.read()
+        return r.status, r.headers, body
+
+
+def test_the_web_server_end_to_end(tmp_path, wav, engines):
+    httpd, base, _app = start_in_thread(tmp_path / "home", lambda: engines)
+    try:
+        status, _, page = _call(base + "/")
+        assert status == 200 and b"Sawtak" in page
+        assert b"function" in _call(base + "/static/app.js")[2]
+        info = json.loads(_call(base + "/api/info")[2])
+        assert info["engines"]["ok"] is True
+
+        # upload a file: a job is created and runs in the background
+        _, _, body = _call(base + "/api/jobs?name=talk.wav", wav.read_bytes(), "POST")
+        job = json.loads(body)
+        for _ in range(100):
+            job = json.loads(_call(f"{base}/api/jobs/{job['id']}")[2])
+            if job["status"] in ("done", "error"):
+                break
+            time.sleep(0.1)
+        assert job["status"] == "done", job["error"]
+
+        # cues with the automatic changes
+        data = json.loads(_call(f"{base}/api/jobs/{job['id']}/cues")[2])
+        assert data["source"] == "auto" and data["cues"][0]["changes"]
+
+        # save an edit: we get dictionary suggestions back, and the edit wins afterwards
+        cues = data["cues"]
+        cues[1]["text"] = "واستخدام أداة أر بي إم"
+        payload = json.dumps({"cues": cues}).encode()
+        saved = json.loads(_call(f"{base}/api/jobs/{job['id']}/cues", payload, "PUT")[2])
+        assert saved["ok"] is True
+        again = json.loads(_call(f"{base}/api/jobs/{job['id']}/cues")[2])
+        assert again["source"] == "reviewed" and "أداة" in again["cues"][1]["text"]
+        _, headers, srt_body = _call(f"{base}/api/jobs/{job['id']}/srt")
+        assert "attachment" in headers["Content-Disposition"] and "أداة".encode() in srt_body
+
+        # the dictionary can be read, extended and replaced
+        assert b"=" in _call(base + "/api/terms")[2]
+        _call(
+            base + "/api/terms/add",
+            json.dumps({"before": "كوب", "after": "كوبرنتس"}).encode(),
+            "POST",
+        )
+        assert "كوب = كوبرنتس" in _call(base + "/api/terms")[2].decode()
+
+        # the original media can be fetched in pieces (the video player seeks)
+        status, headers, part = _call(
+            f"{base}/api/jobs/{job['id']}/media", headers={"Range": "bytes=0-99"}
+        )
+        assert (
+            status == 206
+            and len(part) == 100
+            and headers["Content-Range"].startswith("bytes 0-99/")
+        )
+
+        # unknown things are refused, and job folders cannot be escaped
+        for bad in ("/api/jobs/zzzzzzzzzzzz", "/static/../server.py", "/nope"):
+            with pytest.raises(urllib.error.HTTPError):
+                _call(base + bad)
+
+        # deleting removes the job
+        _call(f"{base}/api/jobs/{job['id']}", method="DELETE")
+        assert json.loads(_call(base + "/api/jobs")[2]) == []
+    finally:
+        httpd.shutdown()
+
+
+def test_a_job_that_was_running_when_the_server_stopped_is_marked(tmp_path, engines):
+    store = JobStore(tmp_path / "home")
+    job = store.create("x.wav")
+    store.update(job["id"], status="running")
+    httpd, _base, _app = start_in_thread(tmp_path / "home", lambda: engines)
+    try:
+        assert store.get(job["id"])["error"] == "interrupted by a restart"
+    finally:
+        httpd.shutdown()

@@ -1,0 +1,28 @@
+# Sawtak term dictionary: "what the engine wrote = what it should be".
+# One rule per line. Longer phrases win. A leading و / ف / ب / ل / ك is kept automatically.
+# Edit this file freely, or use the Dictionary panel in the web page.
+
+# Fedora and friends
+فدورة = فيدورا
+فيدورة = فيدورا
+يوركستيشن = وركستيشن
+كاكبت = كوكبيت
+Cockpit = كوكبيت
+انكندا = أناكوندا
+Anaconda = أناكوندا
+استراتيز = ستراتيز
+ستراتس = ستراتيز
+Stratis = ستراتيز
+
+# Package tools (spelled out in Arabic letters, as on the channel)
+ربي ام = أر بي إم
+RBM = أر بي إم
+RPM = أر بي إم
+دي انه = دي إن إف
+DNF = دي إن إف
+
+# Common spelling slips
+توقعات الحزم = توقيعات الحزم
+عطر التحقق = عطل التحقق
+ففعلا = فعلا
+دي NF = دي إن إف

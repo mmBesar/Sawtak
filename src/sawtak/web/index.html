@@ -1,0 +1,79 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>صوتك · Sawtak</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- Top bar: name, engine status, and the two drawers -->
+  <header class="top">
+    <div class="brand"><span class="logo">🎙️</span><b data-t="brand"></b><small>Sawtak</small></div>
+    <span id="engine" class="pill"></span>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="btn-terms" data-t="dictionary"></button>
+    <button class="btn ghost" id="btn-settings" data-t="settings"></button>
+  </header>
+
+  <main>
+    <!-- The three stages. Each one can be used on its own. -->
+    <section class="stages" id="stages"></section>
+
+    <!-- Stage 1: drop zone and jobs -->
+    <section class="panel enter" id="stage1">
+      <h2 data-t="s1_title"></h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="audio/*,video/*,.mkv,.m4a,.wav,.mp3,.mp4,.webm,.ogg,.flac" hidden>
+        <div class="drop-icon">⬆</div>
+        <div class="drop-title" data-t="drop_title"></div>
+        <div class="drop-sub" data-t="drop_sub"></div>
+        <div class="bar upload" id="upbar" hidden><i></i></div>
+      </label>
+      <div id="jobs" class="jobs"></div>
+    </section>
+  </main>
+
+  <!-- The audit editor slides in over the page -->
+  <section class="sheet" id="audit" aria-hidden="true">
+    <div class="sheet-head">
+      <button class="btn ghost" id="audit-back" data-t="back"></button>
+      <h3 id="audit-title"></h3>
+      <div class="spacer"></div>
+      <span id="saved" class="pill ok" hidden data-t="saved"></span>
+      <button class="btn" id="audit-save" data-t="save"></button>
+      <a class="btn primary" id="audit-dl" data-t="download"></a>
+    </div>
+    <div class="audit-body">
+      <div class="left">
+        <div class="player">
+          <video id="video" controls playsinline></video>
+          <div id="overlay" class="overlay ar" dir="rtl"></div>
+        </div>
+        <div id="suggest" class="suggest" hidden></div>
+        <p class="hint" data-t="audit_hint"></p>
+      </div>
+      <div class="right" id="cues"></div>
+    </div>
+  </section>
+
+  <!-- Drawers -->
+  <aside class="drawer" id="drawer-settings" aria-hidden="true">
+    <div class="drawer-head"><h3 data-t="settings"></h3><button class="btn ghost close" data-close>✕</button></div>
+    <div class="drawer-body" id="settings-body"></div>
+  </aside>
+  <aside class="drawer" id="drawer-terms" aria-hidden="true">
+    <div class="drawer-head"><h3 data-t="dictionary"></h3><button class="btn ghost close" data-close>✕</button></div>
+    <div class="drawer-body">
+      <p class="hint" data-t="terms_hint"></p>
+      <textarea id="terms-text" class="ar mono" dir="rtl" spellcheck="false"></textarea>
+      <div class="row"><button class="btn primary" id="terms-save" data-t="save"></button><span id="terms-ok" class="pill ok" hidden data-t="saved"></span></div>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <div class="toast" id="toast"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
