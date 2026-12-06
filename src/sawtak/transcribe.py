@@ -34,6 +34,7 @@ from .jobs import JobStore
 _PROGRESS = re.compile(r"progress\s*=\s*(\d+)\s*%")
 # whisper-cli prints each finished piece as: [00:01:03.140 --> 00:01:07.850]  text
 _SEGMENT = re.compile(r"-->\s*(\d+):(\d{2}):(\d{2})[.,](\d{1,3})\]")
+PREVIEW = "preview.mp4"  # a small copy that every browser can play
 LOAD_SECONDS = 35  # about how long the model takes to load on the Orange Pi 6
 SLOWNESS = 2.8  # measured: transcribing takes about 2.8x the audio length with 8 threads
 
@@ -112,6 +113,63 @@ def _convert_audio(src: Path, out: Path) -> None:
         raise SawtakError(f"ffmpeg could not read this file: {done.stderr.strip()[-300:]}")
 
 
+_BROWSER_VIDEO = {"h264", "vp8", "vp9", "av1"}
+_BROWSER_AUDIO = {"aac", "mp3", "opus", "vorbis", "flac", "pcm_s16le", "pcm_s24le"}
+_BROWSER_FILES = {".mp4", ".m4v", ".mov", ".webm", ".wav", ".mp3", ".m4a", ".ogg", ".opus", ".flac"}
+
+
+def _codecs(media: Path) -> tuple[str, str]:
+    """(video codec, audio codec) names; empty when the file has none of that kind."""
+
+    def first(kind: str) -> str:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", f"{kind}:0", "-show_entries",
+             "stream=codec_name", "-of", "csv=p=0", str(media)],
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        return out.stdout.strip().split("\n")[0].strip()
+
+    return first("v"), first("a")
+
+
+def needs_preview(media: Path) -> bool:
+    """True when a browser could not play this file as it is (e.g. old MPEG-4 video in a .mov)."""
+    if media.suffix.lower() not in _BROWSER_FILES:
+        return True
+    video, audio = _codecs(media)
+    if video and video not in _BROWSER_VIDEO:
+        return True
+    return bool(audio) and audio not in _BROWSER_AUDIO
+
+
+def make_preview(store: JobStore, job_id: str) -> None:
+    """Make preview.mp4 (H.264, 540p) in the background at low priority; never fails the job."""
+    folder = store.dir(job_id)
+    try:
+        media = folder / store.get(job_id)["media"]
+        if not needs_preview(media):
+            return
+        store.update(job_id, preview="building")
+        tmp = folder / "preview.tmp.mp4"
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(media), "-map", "0:v:0", "-map", "0:a:0?",
+               "-vf", "scale=-2:540:flags=fast_bilinear,fps=25", "-c:v", "libx264",
+               "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-threads", "2",
+               "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(tmp)]  # fmt: skip
+        if shutil.which("nice"):
+            cmd = ["nice", "-n", "10", *cmd]  # Whisper matters more than the preview
+        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            raise SawtakError(done.stderr.strip()[-300:])
+        tmp.replace(folder / PREVIEW)
+        store.update(job_id, preview="ready")
+    except Exception as exc:  # noqa: BLE001 - the preview is a convenience only
+        try:
+            store.update(job_id, preview="failed")
+            (folder / "log.txt").open("a", encoding="utf-8").write(f"\npreview failed: {exc}\n")
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def load_terms(home: Path) -> terms.Dictionary:
     """The dictionary in <home>/terms.txt (created from the built-in list on first use)."""
     path = home / "terms.txt"
@@ -126,6 +184,7 @@ def run_job(
     job_id: str,
     engines: Engines,
     settings: settings_mod.Settings | None = None,
+    preview: bool = False,
 ) -> None:
     """Run every step of stage 1 for one job. Errors are written to the job, never raised."""
     settings = settings or settings_mod.load(store.home)
@@ -137,6 +196,8 @@ def run_job(
         state = store.get(job_id)
         media = folder / state["media"]
         store.update(job_id, status="running", error="")
+        if preview:  # a browser-playable copy is made alongside, at low priority
+            threading.Thread(target=make_preview, args=(store, job_id), daemon=True).start()
 
         # 1. prepare ----------------------------------------------------------
         store.step(job_id, "prepare", status="running", note="")
@@ -285,7 +346,7 @@ class Worker:
         while True:
             job_id = self._queue.get()
             try:
-                run_job(self.store, job_id, self._engines())
+                run_job(self.store, job_id, self._engines(), preview=True)
             except Exception as exc:  # noqa: BLE001 - e.g. engines not found
                 self.store.update(job_id, status="error", error=str(exc))
 

@@ -39,6 +39,7 @@ const T = {
     language: "اللغة", theme: "المظهر", accent: "لون التمييز", follow: "تتبّع الترجمة أثناء التشغيل", overlay: "إظهار الترجمة فوق الفيديو",
     engine: "المحرك", uploading: "جارٍ الرفع", confirm_del: "حذف هذه المهمة وملفاتها؟", none: "لا توجد مهام بعد", took: "استغرق",
     revert: "تراجع", added: "أُضيفت القاعدة", failed: "تعذر الحفظ",
+    preview_wait: "جارٍ تجهيز نسخة فيديو يقبلها المتصفح… الصوت يعمل الآن والصورة ستظهر تلقائياً.", preview_failed: "تعذر تجهيز معاينة الفيديو؛ الصوت والتدقيق يعملان بشكل طبيعي.",
     threads: "عدد أنوية المعالج", threads_hint: "الأنوية الأربعة الصغيرة أبطأ؛ جرّب 8 ثم 12 وقارن الوقت.", max_chars: "أقصى طول للترجمة (حرف)", max_hint: "الأطول يُقسَّم تلقائياً للقراءة المريحة.", about: "تقريباً", cores_all: "كل الأنوية",
   },
   en: {
@@ -58,6 +59,7 @@ const T = {
     language: "Language", theme: "Theme", accent: "Accent colour", follow: "Follow the subtitles while playing", overlay: "Show subtitles over the video",
     engine: "Engine", uploading: "Uploading", confirm_del: "Delete this job and its files?", none: "No jobs yet", took: "took",
     revert: "Undo", added: "Rule added", failed: "Could not save",
+    preview_wait: "Preparing a browser-friendly copy of the video… audio plays now, the picture will appear by itself.", preview_failed: "Could not prepare the video preview; audio and the audit work normally.",
     threads: "CPU cores to use", threads_hint: "The 4 small cores are slower: try 8, then 12, and compare the time.", max_chars: "Longest subtitle (characters)", max_hint: "Longer ones are split automatically for easy reading.", about: "about", cores_all: "all cores",
   },
 };
@@ -269,14 +271,34 @@ async function openAudit(id) {
     cur = job; cues = data.cues; dirty = false; activeIdx = -1;
     $("#audit-title").textContent = job.name; $("#audit-dl").href = `/api/jobs/${id}/srt`;
     video.src = `/api/jobs/${id}/media`; $("#suggest").hidden = true; $("#saved").hidden = true;
+    watchPreview(job);
     renderCues();
     const a = $("#audit"); a.classList.add("open"); a.setAttribute("aria-hidden", "false");
   } catch (e) { toast(e.message); }
 }
+// The picture may need a converted copy (e.g. old MPEG-4 video in a .mov). Wait for it, then swap.
+let previewTimer;
+function watchPreview(job) {
+  clearTimeout(previewTimer);
+  const note = $("#preview-note");
+  note.hidden = !["building", "failed"].includes(job.preview);
+  note.textContent = job.preview === "building" ? tr("preview_wait") : job.preview === "failed" ? tr("preview_failed") : "";
+  if (job.preview !== "building") return;
+  previewTimer = setTimeout(async () => {
+    try {
+      const j = await api(`/api/jobs/${job.id}`);
+      if (j.preview === "ready" && cur && cur.id === j.id) {
+        const t = video.currentTime, playing = !video.paused;
+        video.src = `/api/jobs/${j.id}/media?v=ready`; video.currentTime = t; if (playing) video.play();
+      }
+      if (cur && cur.id === j.id) watchPreview(j);
+    } catch (e) { /* try again on the next open */ }
+  }, 3000);
+}
 async function closeAudit() {
   const a = $("#audit"); if (!a.classList.contains("open")) return;
   if (dirty) await saveCues(true);
-  a.classList.remove("open"); a.setAttribute("aria-hidden", "true"); video.pause();
+  a.classList.remove("open"); a.setAttribute("aria-hidden", "true"); video.pause(); clearTimeout(previewTimer);
 }
 $("#audit-back").onclick = closeAudit;
 $("#audit-save").onclick = () => saveCues(false);

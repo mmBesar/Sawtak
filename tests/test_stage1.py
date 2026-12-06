@@ -334,3 +334,60 @@ def test_settings_over_the_web_and_the_icon(tmp_path, engines):
         assert b"<svg" in _call(base + "/static/favicon.svg")[2]
     finally:
         httpd.shutdown()
+
+
+# ---- download with an Arabic name, and the browser-friendly preview ----------
+
+
+def _make_video(path, vcodec):
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:s=320x240:d=1:r=25",
+         "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:v", vcodec,
+         "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
+        check=True,
+    )  # fmt: skip
+    return path
+
+
+def test_downloading_a_subtitle_with_an_arabic_name_works(tmp_path, wav, engines):
+    # Regression: an Arabic job name crashed the download (HTTP headers are Latin-only).
+    httpd, base, _app = start_in_thread(tmp_path / "home", lambda: engines)
+    try:
+        name = "Akhbar-0007-تشديد التحقق من توقيعات الحزم.wav"
+        import urllib.parse
+
+        url = base + "/api/jobs?name=" + urllib.parse.quote(name)
+        job = json.loads(_call(url, wav.read_bytes(), "POST")[2])
+        for _ in range(100):
+            if json.loads(_call(f"{base}/api/jobs/{job['id']}")[2])["status"] == "done":
+                break
+            time.sleep(0.1)
+        _, headers, body = _call(f"{base}/api/jobs/{job['id']}/srt")
+        disp = headers["Content-Disposition"]
+        assert disp.isascii() and "filename*=UTF-8''" in disp
+        assert urllib.parse.quote("تشديد") in disp and b"-->" in body
+    finally:
+        httpd.shutdown()
+
+
+def test_only_files_a_browser_cannot_play_need_a_preview(tmp_path):
+    from sawtak.transcribe import needs_preview
+
+    assert needs_preview(_make_video(tmp_path / "old.mov", "mpeg4"))  # the .mov from the channel
+    assert not needs_preview(_make_video(tmp_path / "ok.mp4", "libx264"))
+    assert needs_preview(tmp_path / "x.avi")
+
+
+def test_a_preview_is_made_and_served_for_an_unplayable_video(tmp_path, engines):
+    from sawtak.transcribe import PREVIEW, make_preview
+
+    store = JobStore(tmp_path / "home")
+    src = _make_video(tmp_path / "old.mov", "mpeg4")
+    job_id = add_media(store, src)
+    make_preview(store, job_id)
+    assert store.get(job_id)["preview"] == "ready"
+    assert (store.dir(job_id) / PREVIEW).stat().st_size > 0
+    # a playable file gets no preview at all
+    ok = add_media(store, _make_video(tmp_path / "ok.mp4", "libx264"))
+    make_preview(store, ok)
+    assert store.get(ok)["preview"] == ""

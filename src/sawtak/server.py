@@ -28,13 +28,13 @@ import time
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import __version__, srt
 from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
-from .transcribe import Worker, load_terms
+from .transcribe import PREVIEW, Worker, load_terms
 
 WEB = Path(__file__).parent / "web"
 MAX_JSON = 4 * 1024 * 1024  # edits and dictionary are small text
@@ -117,6 +117,12 @@ def make_handler(app: App):
                 self._error(404, str(exc))
             except (BrokenPipeError, ConnectionResetError):
                 pass
+            except Exception as exc:  # noqa: BLE001 - one bad request must not spam the console
+                print(f"error while answering {self.path}: {exc!r}")
+                try:
+                    self._error(500, "internal error")
+                except OSError:
+                    pass
 
         def do_POST(self):
             try:
@@ -270,7 +276,10 @@ def make_handler(app: App):
                 time.sleep(0.5)
 
         def _media(self, job_id: str, state: dict) -> None:
-            path = app.store.dir(job_id) / state["media"]
+            folder = app.store.dir(job_id)
+            path = folder / state["media"]
+            if (folder / PREVIEW).is_file() and state.get("preview") == "ready":
+                path = folder / PREVIEW  # a copy the browser can play
             if not state["media"] or not path.is_file():
                 raise SawtakError("no media")
             size = path.stat().st_size
@@ -352,11 +361,16 @@ def make_handler(app: App):
                 src = folder / "ar.auto.srt"
             if not src.is_file():
                 raise SawtakError("no subtitles yet")
-            stem = Path(state["name"]).stem
-            quoted = re.sub(r"[^\w.\-]", "_", stem, flags=re.UNICODE) or "subtitles"
+            stem = Path(state["name"]).stem or "subtitles"
+            # HTTP headers are Latin-only, so an Arabic name goes in the RFC 5987 form
+            # (filename*=UTF-8''...), with a plain fallback for old browsers.
+            plain = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("_") or "subtitles"
             self._send(
                 200, src.read_bytes(), "application/x-subrip; charset=utf-8",
-                {"Content-Disposition": f'attachment; filename="{quoted}.ar.srt"'},
+                {"Content-Disposition": (
+                    f'attachment; filename="{plain}.ar.srt"; '
+                    f"filename*=UTF-8''{quote(stem + '.ar.srt')}"
+                )},
             )  # fmt: skip
 
     return Handler

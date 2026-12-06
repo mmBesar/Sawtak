@@ -80,6 +80,7 @@ class JobStore:
             "media": "",
             "duration": 0.0,
             "eta_seconds": None,
+            "preview": "",  # "", "building", "ready" or "failed": the browser-playable copy
             "steps": [
                 {"key": k, "label": label, "status": "pending", "pct": None, "note": ""}
                 for k, label in steps
