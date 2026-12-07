@@ -180,3 +180,15 @@ def test_llama_server_is_started_with_its_own_folder_on_the_library_path(tmp_pat
     with pytest.raises(Exception, match="LD=" + str(tmp_path)):
         with translate.LlamaServer(fake, model, 2, tmp_path / "log.txt"):
             pass
+
+
+def test_a_busy_port_is_skipped_not_fought_over():
+    import socket
+
+    from sawtak.server import free_port
+
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        taken = busy.getsockname()[1]
+        assert free_port("127.0.0.1", taken) != taken
+    assert free_port("127.0.0.1", taken) == taken  # free again

@@ -495,8 +495,26 @@ def make_handler(app: App):
     return Handler
 
 
+def free_port(host: str, wanted: int, tries: int = 50) -> int:
+    """`wanted` if it is free, otherwise the next free port (and say so)."""
+    import socket
+
+    for port in range(wanted, wanted + tries):
+        with socket.socket() as probe:
+            try:
+                probe.bind((host, port))
+            except OSError:
+                continue
+        if port != wanted:
+            print(f"Port {wanted} is busy (an older Sawtak, or another program): using {port}.")
+        return port
+    raise SawtakError(f"no free port between {wanted} and {wanted + tries - 1}")
+
+
 def serve(home: Path, engines_getter, host: str = "0.0.0.0", port: int = 8080) -> None:
     """Run the web page until Ctrl+C."""
+    # Never fight another program (or an older Sawtak) for the port: use the next free one.
+    port = free_port(host, port)
     app = App(home, engines_getter, host, port)
     httpd = ThreadingHTTPServer((host, port), make_handler(app))
     httpd.daemon_threads = True
