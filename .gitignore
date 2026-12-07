@@ -25,3 +25,25 @@ work/
 # Output folders of asr-bench
 bench*/
 asr-bench-out/
+
+# Personal data: never committed. Your voice, your videos, your subtitles, your own
+# dictionaries and settings all live in the Sawtak data folder ($SAWTAK_HOME), outside the repo.
+jobs/
+settings.json
+terms.txt
+glossary.txt
+voices/
+samples/
+tts-test/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.opus
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.srt
+.env

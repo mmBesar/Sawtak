@@ -353,7 +353,7 @@ def test_downloading_a_subtitle_with_an_arabic_name_works(tmp_path, wav, engines
     # Regression: an Arabic job name crashed the download (HTTP headers are Latin-only).
     httpd, base, _app = start_in_thread(tmp_path / "home", lambda: engines)
     try:
-        name = "Akhbar-0007-تشديد التحقق من توقيعات الحزم.wav"
+        name = "Episode-7-تشديد التحقق من توقيعات الحزم.wav"
         import urllib.parse
 
         url = base + "/api/jobs?name=" + urllib.parse.quote(name)

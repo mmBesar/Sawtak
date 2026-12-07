@@ -15,8 +15,8 @@ Set up once (the models, 2.5-5 GB, are downloaded once into HF_HOME):
 Use a piece of your OWN voice, cut from a video you already have (no new recording needed):
 
     python /mnt/data/ai/Sawtak/tools/tts_feasibility.py \
-        --media /mnt/data/ai/whisper/samples/fedora-99sec.wav \
-        --srt   /mnt/data/ai/whisper/samples/fedora-99sec-ar-reviewed.srt \
+        --media /path/to/a-video-or-audio-with-your-voice.wav \
+        --srt   /path/to/its-arabic-subtitles.srt \
         --start 0 --end 15 --out /mnt/data/ai/tts-test/out
 
 Or give a ready clip and what it says:  --ref my.wav --ref-text "what I say in it"
