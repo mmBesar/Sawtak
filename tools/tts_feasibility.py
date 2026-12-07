@@ -90,6 +90,9 @@ def main() -> int:
     ap.add_argument("--dtype", default="float32", choices=["float32", "bfloat16", "float16"])
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--say", help="an ENGLISH .srt made by Sawtak: speak its first lines")
+    ap.add_argument(
+        "--text", action="append", help="a COMPLETE English sentence to speak (repeatable)"
+    )
     ap.add_argument("--groups", type=int, default=3, help="how many chunks of --say to speak")
     ap.add_argument("--out", default="tts-out")
     args = ap.parse_args()
@@ -126,7 +129,10 @@ def main() -> int:
     took = time.time() - t0
     print(f"model loaded in {took:.0f}s ({args.model}, {args.dtype}, {args.threads} threads)")
 
-    sentences = spoken_chunks(Path(args.say), args.groups) if args.say else SENTENCES
+    if args.text:
+        sentences = args.text
+    else:
+        sentences = spoken_chunks(Path(args.say), args.groups) if args.say else SENTENCES
     for i, text in enumerate(sentences, 1):
         print(f"line {i} says: {text}")
         t = time.time()
