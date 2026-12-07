@@ -56,11 +56,11 @@ const T = {
     del_confirm_sz: "حذف المهمة وكل ملفاتها؟", no_media: "الملف الأصلي محذوف؛ التدقيق والتحرير يعملان بدون فيديو.", trimmed: "تم الحذف",
     glossary: "المصطلحات الإنجليزية", gloss_hint: "سطر لكل مصطلح: العربي كما يُنطق = الإنجليزي الصحيح. يُرسَل للمترجم فقط ما يظهر في الجزء الذي يترجمه.",
     translate: "ترجم إلى الإنجليزية", retranslate: "أعد الترجمة", download_en: "تنزيل SRT إنجليزي", desc_label: "وصف قصير للفيديو (يساعد المترجم)", desc_ph: "مثال: مراجعة نظام فيدورا ٤٤ وركستيشن على Orange Pi",
-    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 (المعالج فقط، بدون كرت الرسوميات) و -np 1 (طلب واحد، ذاكرة أقل).", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
+    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 و -np 1 (طلب واحد، ذاكرة أقل). المعالج فقط دائماً إلا إذا اخترت جهازاً بـ -dev.", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
     s2_title: "٢ · الترجمة الإنجليزية", drop2_title: "اسحب ملف SRT عربي هنا", drop2_sub: "أو اضغط للاختيار · أو استخدم ترجمة من المرحلة ١ أدناه", s3_title: "٣ · الدبلجة بصوتك",
     s3_note: "هذه المرحلة قيد العمل: ستأخذ نصاً إنجليزياً (أو SRT) وعينة من صوتك وتنتج ملفاً صوتياً بصوتك. سنبنيها بعد أن تثبت المرحلتان الأولى والثانية.",
     no_ar: "لا توجد ترجمات عربية بعد: ارفع ملف SRT عربياً أو أنهِ المرحلة ١ أولاً", src_srt: "ملف SRT مرفوع", src_asr: "من المرحلة ١",
-    log: "السجل", log_empty: "السجل فارغ بعد",
+    en_working: "النموذج يترجم أول دفعة (قد تستغرق دقيقة)", log: "السجل", log_empty: "السجل فارغ بعد",
     threads: "عدد أنوية المعالج", threads_hint: "الأنوية الأربعة الصغيرة أبطأ؛ جرّب 8 ثم 12 وقارن الوقت.", max_chars: "أقصى طول للترجمة (حرف)", max_hint: "الأطول يُقسَّم تلقائياً للقراءة المريحة.", about: "تقريباً", cores_all: "كل الأنوية",
   },
   en: {
@@ -97,11 +97,11 @@ const T = {
     del_confirm_sz: "Delete this job and all its files?", no_media: "The original file was removed; the audit and editing work without video.", trimmed: "Removed",
     glossary: "English terms", gloss_hint: "One per line: Arabic as spoken = the right English term. Only the terms that appear in the part being translated are sent to the model.",
     translate: "Translate to English", retranslate: "Translate again", download_en: "Download English SRT", desc_label: "A short description of the video (helps the translator)", desc_ph: "e.g. Review of Fedora 44 Workstation on the Orange Pi",
-    en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 (CPU only, no GPU) and -np 1 (one request, less RAM).", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
+    en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 and -np 1 (one request, less RAM). CPU only unless you choose a device with -dev.", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
     s2_title: "2 · English subtitles", drop2_title: "Drop an Arabic SRT file here", drop2_sub: "or click to choose · or use a stage 1 result below", s3_title: "3 · Dub in your voice",
     s3_note: "This stage is being worked on: it will take English text (or an SRT) and a sample of your voice and produce audio in your voice. We build it once stages 1 and 2 are proven.",
     no_ar: "No Arabic subtitles yet: upload an Arabic SRT file or finish stage 1 first", src_srt: "Uploaded SRT", src_asr: "From stage 1",
-    log: "Log", log_empty: "The log is empty so far",
+    en_working: "The model is translating the first batch (can take a minute)", log: "Log", log_empty: "The log is empty so far",
     threads: "CPU cores to use", threads_hint: "The 4 small cores are slower: try 8, then 12, and compare the time.", max_chars: "Longest subtitle (characters)", max_hint: "Longer ones are split automatically for easy reading.", about: "about", cores_all: "all cores",
   },
 };
@@ -453,10 +453,10 @@ function jobCard2(j) {
     oninput: (e) => (descDraft[j.id] = e.target.value) }, descDraft[j.id] ?? j.description ?? "");
   card.append(el("label", { class: "hint" }, tr("desc_label")), desc);
   if (busy) {
-    const loading = en.note === "loading" || !en.pct;
+    const loading = en.note === "loading", first = !loading && !en.pct;
     card.append(el("div", { class: "models" }, "EN · " + (en.model || "")),
-      el("div", { class: "bar" + (loading ? " busy" : "") }, el("i", { style: `width:${en.pct || 0}%` })),
-      el("div", { class: "eta" }, loading ? tr("en_loading") + "…" : `${en.note}${en.eta ? " · " + tr("eta") + ": " + fmtEta(en.eta) : ""}`));
+      el("div", { class: "bar" + (loading || first ? " busy" : "") }, el("i", { style: `width:${en.pct || 0}%` })),
+      el("div", { class: "eta" }, loading ? tr("en_loading") + "…" : first ? tr("en_working") + "…" : `${en.note}${en.eta ? " · " + tr("eta") + ": " + fmtEta(en.eta) : ""}`));
   }
   if (en.status === "error") card.append(el("div", { class: "err", dir: "ltr" }, en.error));
   if (en.status === "done" && en.flagged) card.append(el("div", { class: "err" }, `${en.flagged} ${tr("en_flag")}`));

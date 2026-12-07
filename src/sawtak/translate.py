@@ -150,7 +150,12 @@ class LlamaServer:
         extra: list[str] | None = None,
     ):  # fmt: skip
         self.binary, self.model, self.threads, self.ctx, self.log = binary, model, threads, ctx, log
-        self.extra = extra if extra is not None else ["-ngl", "0", "-np", "1"]
+        self.extra = list(extra) if extra is not None else ["-ngl", "0", "-np", "1"]
+        # A slow or non-conformant GPU driver (like panvk on Mali) can make prompt reading
+        # 20x slower even with -ngl 0, because llama.cpp still sends big batches to it.
+        # So unless you choose a device yourself (-dev / --device), use the CPU only.
+        if not any(a in ("-dev", "--device") for a in self.extra):
+            self.extra += ["--device", "none"]
         self.proc: subprocess.Popen | None = None
         self.url = ""
 
@@ -377,9 +382,19 @@ def run_translate(
                                      "note": f"{done}/{total}", "eta": round(left)})  # fmt: skip
 
         def work(llm: LlmClient, label: str) -> None:
-            store.update(job_id, en={**store.get(job_id)["en"], "model": label, "note": "0"})
+            store.update(job_id, en={**store.get(job_id)["en"], "model": label, "note": "ready"})
+
+            def logged_chat(prompt: str) -> str:
+                t0 = time.time()
+                store.log(job_id, f"asking the model ({len(prompt)} characters) ...")
+                reply = llm.chat(prompt)
+                store.log(
+                    job_id, f"model answered in {time.time() - t0:.1f}s ({len(reply)} characters)"
+                )
+                return reply
+
             english, flagged = translate_cues(
-                cues, llm.chat, glossary, desc, max_chars=settings.max_chars, progress=progress
+                cues, logged_chat, glossary, desc, max_chars=settings.max_chars, progress=progress
             )
             (folder / "en.auto.srt").write_text(srt.format(english), encoding="utf-8")
             (folder / "en.flags.json").write_text(json.dumps(flagged), encoding="utf-8")

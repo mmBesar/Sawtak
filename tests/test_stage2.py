@@ -258,3 +258,16 @@ def test_the_log_records_what_happened_and_is_served(tmp_path, fake_llm):
         assert "free RAM" in text and "done in" in text
     finally:
         httpd.shutdown()
+
+
+def test_llama_server_is_cpu_only_unless_you_pick_a_device(tmp_path):
+    a = translate.LlamaServer(tmp_path / "x", tmp_path / "m", 2, tmp_path / "l")
+    assert a.extra[-2:] == ["--device", "none"]
+    b = translate.LlamaServer(
+        tmp_path / "x", tmp_path / "m", 2, tmp_path / "l", extra=["-ngl", "0"]
+    )
+    assert b.extra == ["-ngl", "0", "--device", "none"]
+    c = translate.LlamaServer(
+        tmp_path / "x", tmp_path / "m", 2, tmp_path / "l", extra=["-dev", "Vulkan0"]
+    )
+    assert c.extra == ["-dev", "Vulkan0"]
