@@ -361,7 +361,7 @@ def make_handler(app: App):
                     srt.format(srt.parse(text)), encoding="utf-8"
                 )
                 done = [{**st, "status": "done"} for st in state["steps"]]
-                app.store.update(state["id"], status="done", steps=done)
+                app.store.update(state["id"], status="done", steps=done, source="srt")
                 return self._json(app.store.get(state["id"]), 201)
             app.store.update(state["id"], media=target.name)
             app.worker.submit(state["id"])

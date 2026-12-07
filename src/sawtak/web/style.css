@@ -200,10 +200,8 @@ html[dir="rtl"] .drawer { transform:translateX(-105%); }
 ul.plan { margin:.4rem 0; padding-inline-start:1.2rem; font-size:.85rem; color:var(--sub); }
 @keyframes fadeup { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 
-/* translate sheet inside a job card: grows in, shrinks out */
-.sheet { display:flex; flex-direction:column; gap:.5rem; margin-top:.7rem; padding:.7rem; background:var(--base); border:1px solid var(--s1); border-radius:12px;
-  opacity:0; transform:translateY(-6px) scaleY(.9); transform-origin:top; transition:opacity var(--t) var(--ease), transform var(--t) var(--ease); }
-.sheet.open { opacity:1; transform:none; }
-.sheet label { font-size:.85rem; color:var(--sub); }
-.sheet textarea.desc { width:100%; font:inherit; color:var(--text); background:var(--mantle); border:1px solid var(--s1); border-radius:10px; padding:.5rem; resize:vertical; }
-.btn[disabled] { opacity:.5; pointer-events:none; }
+.job textarea.desc { width:100%; font:inherit; color:var(--text); background:var(--base); border:1px solid var(--s1); border-radius:10px; padding:.5rem; resize:vertical; margin:.3rem 0 .5rem; }
+.btn[disabled], .job textarea[disabled] { opacity:.5; pointer-events:none; }
+.stage { text-align:start; font:inherit; color:inherit; cursor:pointer; transition:transform var(--t) var(--ease), border-color var(--t); }
+.stage:hover { transform:translateY(-2px); border-color:var(--accent); }
+.hint.big { font-size:1rem; padding:1.2rem; background:var(--mantle); border-radius:12px; }

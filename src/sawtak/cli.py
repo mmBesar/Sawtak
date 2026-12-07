@@ -328,7 +328,7 @@ def cmd_translate(args: argparse.Namespace) -> int:
     (store.dir(jid) / "ar.reviewed.srt").write_text(
         src.read_text(encoding="utf-8-sig"), encoding="utf-8"
     )
-    store.update(jid, status="done")
+    store.update(jid, status="done", source="srt")
     options = settings_mod.load(home)
     if args.llm_url:
         options.llm_url = args.llm_url

@@ -57,6 +57,9 @@ const T = {
     glossary: "المصطلحات الإنجليزية", gloss_hint: "سطر لكل مصطلح: العربي كما يُنطق = الإنجليزي الصحيح. يُرسَل للمترجم فقط ما يظهر في الجزء الذي يترجمه.",
     translate: "ترجم إلى الإنجليزية", retranslate: "أعد الترجمة", download_en: "تنزيل SRT إنجليزي", desc_label: "وصف قصير للفيديو (يساعد المترجم)", desc_ph: "مثال: مراجعة نظام فيدورا ٤٤ وركستيشن على Orange Pi",
     en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
+    s2_title: "٢ · الترجمة الإنجليزية", drop2_title: "اسحب ملف SRT عربي هنا", drop2_sub: "أو اضغط للاختيار · أو استخدم ترجمة من المرحلة ١ أدناه", s3_title: "٣ · الدبلجة بصوتك",
+    s3_note: "هذه المرحلة قيد العمل: ستأخذ نصاً إنجليزياً (أو SRT) وعينة من صوتك وتنتج ملفاً صوتياً بصوتك. سنبنيها بعد أن تثبت المرحلتان الأولى والثانية.",
+    no_ar: "لا توجد ترجمات عربية بعد: ارفع ملف SRT عربياً أو أنهِ المرحلة ١ أولاً", src_srt: "ملف SRT مرفوع", src_asr: "من المرحلة ١",
     threads: "عدد أنوية المعالج", threads_hint: "الأنوية الأربعة الصغيرة أبطأ؛ جرّب 8 ثم 12 وقارن الوقت.", max_chars: "أقصى طول للترجمة (حرف)", max_hint: "الأطول يُقسَّم تلقائياً للقراءة المريحة.", about: "تقريباً", cores_all: "كل الأنوية",
   },
   en: {
@@ -94,6 +97,9 @@ const T = {
     glossary: "English terms", gloss_hint: "One per line: Arabic as spoken = the right English term. Only the terms that appear in the part being translated are sent to the model.",
     translate: "Translate to English", retranslate: "Translate again", download_en: "Download English SRT", desc_label: "A short description of the video (helps the translator)", desc_ph: "e.g. Review of Fedora 44 Workstation on the Orange Pi",
     en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
+    s2_title: "2 · English subtitles", drop2_title: "Drop an Arabic SRT file here", drop2_sub: "or click to choose · or use a stage 1 result below", s3_title: "3 · Dub in your voice",
+    s3_note: "This stage is being worked on: it will take English text (or an SRT) and a sample of your voice and produce audio in your voice. We build it once stages 1 and 2 are proven.",
+    no_ar: "No Arabic subtitles yet: upload an Arabic SRT file or finish stage 1 first", src_srt: "Uploaded SRT", src_asr: "From stage 1",
     threads: "CPU cores to use", threads_hint: "The 4 small cores are slower: try 8, then 12, and compare the time.", max_chars: "Longest subtitle (characters)", max_hint: "Longer ones are split automatically for easy reading.", about: "about", cores_all: "all cores",
   },
 };
@@ -142,7 +148,7 @@ function applyLang() {
   h.lang = prefs.lang; h.dir = prefs.lang === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-t]").forEach((n) => (n.textContent = tr(n.dataset.t)));
   document.title = prefs.lang === "ar" ? "صوتك · Sawtak" : "Sawtak · صوتك";
-  renderStages(); renderEngine(); renderJobs(); renderSettings(); renderModelRow(); if (storageInfo) renderFiles();
+  renderStages(); renderEngine(); renderStagePanel(); renderSettings(); if (storageInfo) renderFiles();
 }
 
 // ---------------------------------------------------------------- drawers and sheets (all animated)
@@ -313,8 +319,10 @@ function modelSelect(role, settingKey) {
 function renderModelRow() {
   const root = $("#model-row"); if (!root) return; root.replaceChildren();
   if (!info || !modelsInfo) return;
-  const { sel, badge, count } = modelSelect("speech", "whisper_model");
-  root.append(el("span", {}, tr("m_speech") + ":"), count ? sel : el("span", { class: "hint" }, tr("m_none")), count ? badge : "");
+  if (view === "3") return;
+  const two = view === "2";
+  const { sel, badge, count } = two ? modelSelect("llm", "llm_model") : modelSelect("speech", "whisper_model");
+  root.append(el("span", {}, tr(two ? "m_llm" : "m_speech") + ":"), count ? sel : el("span", { class: "hint" }, tr("m_none")), count ? badge : "");
 }
 function renderModelSettings(body) {
   if (!info || !info.settings) return;
@@ -331,10 +339,26 @@ function renderModelSettings(body) {
 }
 
 // ---------------------------------------------------------------- stages row
+let view = store.get("view", "1");
+function setView(v) {
+  view = v; store.set("view", v);
+  renderStages(); renderStagePanel();
+  const sec = $("#stage1"); sec.classList.remove("enter"); void sec.offsetWidth; sec.classList.add("enter"); // replay the slide-in
+}
+function renderStagePanel() {
+  $("#stage-title").textContent = tr("s" + view + "_title");
+  $("#drop-title").textContent = tr(view === "2" ? "drop2_title" : "drop_title");
+  $("#drop-sub").textContent = tr(view === "2" ? "drop2_sub" : "drop_sub");
+  $("#file").accept = view === "2" ? ".srt" : "audio/*,video/*,.mkv,.m4a,.wav,.mp3,.mp4,.webm,.ogg,.flac,.srt";
+  const three = view === "3";
+  $("#drop").hidden = three; $("#jobs").hidden = three; $("#stage3-note").hidden = !three; $("#stage3-note").textContent = tr("s3_note");
+  renderModelRow(); renderJobs();
+}
 function renderStages() {
   const root = $("#stages"); root.replaceChildren();
-  const card = (n, active) => el("div", { class: "stage " + (active ? "active" : "soon") },
-    el("span", { class: "pill tag" + (active ? " ok" : "") }, tr(active ? "ready" : "soon")),
+  const card = (n, ready) => el("button", { class: "stage " + (view === String(n) ? "active" : ready ? "" : "soon"), onclick: () => setView(String(n)),
+    "aria-pressed": String(view === String(n)) },
+    el("span", { class: "pill tag" + (ready ? " ok" : "") }, tr(ready ? "ready" : "soon")),
     el("h4", {}, el("span", { class: "num" }, String(n)), tr("stage" + n)),
     el("p", {}, tr("p" + n)), el("p", { class: "io" }, tr("in" + n)), el("p", { class: "io" }, tr("out" + n)));
   root.append(card(1, true), card(2, true), card(3, false));
@@ -370,21 +394,9 @@ function jobCard(j) {
   }
   if (j.models && j.models.whisper) card.append(el("div", { class: "models" }, `${tr("model_label")}: ${j.models.whisper}`));
   if (j.error) card.append(el("div", { class: "err", dir: "ltr" }, j.error));
-  const en = j.en || {};
-  if (en.status === "queued" || en.status === "running") {
-    const loading = en.note === "loading" || en.note === "0" || !en.pct;
-    card.append(el("div", { class: "models" }, "EN · " + (en.model || "")),
-      el("div", { class: "bar" + (loading ? " busy" : "") }, el("i", { style: `width:${en.pct || 0}%` })),
-      el("div", { class: "eta" }, loading ? tr("en_loading") + "…" : `${en.note}${en.eta ? " · " + tr("eta") + ": " + fmtEta(en.eta) : ""}`));
-  }
-  if (en.status === "error") card.append(el("div", { class: "err", dir: "ltr" }, "EN: " + en.error));
-  if (en.status === "done" && en.flagged) card.append(el("div", { class: "err" }, `${en.flagged} ${tr("en_flag")}`));
   const btns = el("div", { class: "row", style: "margin-top:.8rem" });
   if (j.status === "done") {
-    const enBusy = en.status === "queued" || en.status === "running";
-    btns.append(el("button", { class: "btn", onclick: () => openAudit(j.id) }, tr("open_audit")));
-    btns.append(el("button", { class: "btn" + (en.status === "done" ? "" : " primary"), disabled: enBusy, onclick: () => askTranslate(j) }, tr(en.status === "done" ? "retranslate" : "translate")));
-    if (en.status === "done") btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")));
+    btns.append(el("button", { class: "btn primary", onclick: () => openAudit(j.id) }, tr("open_audit")));
     btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt` }, tr("download")));
     if (j.took) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(j.took)}`));
   }
@@ -395,29 +407,45 @@ function jobCard(j) {
 function renderJobs() {
   const root = $("#jobs"); if (!root) return;
   const old = new Map([...root.children].map((c) => [c.dataset.id, c]));
-  root.replaceChildren(...jobs.map((j) => {
+  const shown = jobs.filter((j) => (view === "2" ? j.status === "done" : j.source !== "srt"));
+  root.replaceChildren(...shown.map((j) => {
     const prev = old.get(j.id);
-    const card = jobCard(j);
+    const card = view === "2" ? jobCard2(j) : jobCard(j);
     if (prev) card.style.animation = "none"; // do not replay the entrance on every progress update
     return card;
   }));
-  if (!jobs.length) root.append(el("p", { class: "hint" }, tr("none")));
+  if (!shown.length) root.append(el("p", { class: "hint" }, tr(view === "2" ? "no_ar" : "none")));
 }
-function askTranslate(j) {
-  // a small animated sheet: one line about the video, then go
-  const box = el("div", { class: "sheet" }, el("label", {}, tr("desc_label")),
-    el("textarea", { id: "desc", class: "desc", rows: "2", placeholder: tr("desc_ph") }, j.description || ""),
-    el("div", { class: "row" },
-      el("button", { class: "btn primary", onclick: async () => {
-        try {
-          const upd = await api(`/api/jobs/${j.id}/translate`, { method: "POST", body: JSON.stringify({ description: $("#desc").value }) });
-          const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd);
-        } catch (e) { toast(e.message); }
-        box.classList.remove("open"); setTimeout(() => box.remove(), 300);
-      } }, tr("translate")),
-      el("button", { class: "btn ghost", onclick: () => { box.classList.remove("open"); setTimeout(() => box.remove(), 300); } }, "✕")));
-  const card = document.querySelector(`.job[data-id="${j.id}"]`) || $("#jobs");
-  card.append(box); requestAnimationFrame(() => box.classList.add("open")); $("#desc").focus();
+const descDraft = {};
+function jobCard2(j) {
+  const en = j.en || {}, busy = en.status === "queued" || en.status === "running";
+  const card = el("div", { class: "job", "data-id": j.id },
+    el("div", { class: "job-head" }, el("div", { class: "job-name ar", dir: "auto" }, j.name),
+      el("span", { class: "pill" }, tr(j.source === "srt" ? "src_srt" : "src_asr")),
+      el("span", { class: "pill " + (en.status === "done" ? "ok" : en.status === "error" ? "bad" : "") }, en.status ? tr(en.status) : "—")));
+  const desc = el("textarea", { class: "desc", rows: "2", dir: "auto", placeholder: tr("desc_ph"), disabled: busy,
+    oninput: (e) => (descDraft[j.id] = e.target.value) }, descDraft[j.id] ?? j.description ?? "");
+  card.append(el("label", { class: "hint" }, tr("desc_label")), desc);
+  if (busy) {
+    const loading = en.note === "loading" || !en.pct;
+    card.append(el("div", { class: "models" }, "EN · " + (en.model || "")),
+      el("div", { class: "bar" + (loading ? " busy" : "") }, el("i", { style: `width:${en.pct || 0}%` })),
+      el("div", { class: "eta" }, loading ? tr("en_loading") + "…" : `${en.note}${en.eta ? " · " + tr("eta") + ": " + fmtEta(en.eta) : ""}`));
+  }
+  if (en.status === "error") card.append(el("div", { class: "err", dir: "ltr" }, en.error));
+  if (en.status === "done" && en.flagged) card.append(el("div", { class: "err" }, `${en.flagged} ${tr("en_flag")}`));
+  if (en.model && en.status === "done") card.append(el("div", { class: "models" }, `${tr("model_label")}: ${en.model}`));
+  const btns = el("div", { class: "row", style: "margin-top:.8rem" },
+    el("button", { class: "btn" + (en.status === "done" ? "" : " primary"), disabled: busy, onclick: async () => {
+      try {
+        const upd = await api(`/api/jobs/${j.id}/translate`, { method: "POST", body: JSON.stringify({ description: desc.value }) });
+        delete descDraft[j.id]; const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd);
+      } catch (e) { toast(e.message); }
+    } }, tr(en.status === "done" ? "retranslate" : "translate")));
+  if (en.status === "done") btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")));
+  btns.append(el("div", { class: "spacer" }), el("a", { class: "btn ghost", href: `/api/jobs/${j.id}/srt` }, tr("download")));
+  card.append(btns);
+  return card;
 }
 function follow(job) {
   const enBusy = job.en && ["queued", "running"].includes(job.en.status);
