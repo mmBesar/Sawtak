@@ -192,3 +192,22 @@ def test_a_busy_port_is_skipped_not_fought_over():
         taken = busy.getsockname()[1]
         assert free_port("127.0.0.1", taken) != taken
     assert free_port("127.0.0.1", taken) == taken  # free again
+
+
+def test_the_first_llama_server_that_really_starts_is_chosen(tmp_path):
+    def make(folder, ok):
+        folder.mkdir(parents=True)
+        f = folder / "llama-server"
+        f.write_text(
+            "#!/bin/sh\n" + ("exit 0\n" if ok else 'echo "GLIBC_2.43 not found" >&2\nexit 127\n')
+        )
+        f.chmod(0o755)
+        return f
+
+    bad = make(tmp_path / "a-portable", False)
+    good = make(tmp_path / "b-debian", True)
+    assert translate.find_llama_server([tmp_path]) == good
+    good.unlink()
+    with pytest.raises(Exception, match="GLIBC_2.43") as err:
+        translate.find_llama_server([tmp_path])
+    assert str(bad) in str(err.value)

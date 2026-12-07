@@ -31,7 +31,7 @@ from pathlib import Path
 
 from . import modelscan, srt, subsplit
 from . import settings as settings_mod
-from .asrbench import find_binary
+from .asrbench import _walk, runs_on_this_machine
 from .errors import SawtakError
 from .jobs import JobStore
 
@@ -163,9 +163,8 @@ class LlamaServer:
         # llama.cpp builds keep their libraries (libllama.so, libggml*.so) next to the program;
         # make sure the program can always find them, wherever it is started from.
         here = str(Path(self.binary).resolve().parent)
-        env = {**os.environ, "LD_LIBRARY_PATH": here + ":" + os.environ.get("LD_LIBRARY_PATH", "")}
         self.proc = subprocess.Popen(  # noqa: S603
-            cmd, stdout=self._log, stderr=subprocess.STDOUT, env=env, cwd=here
+            cmd, stdout=self._log, stderr=subprocess.STDOUT, env=_library_env(self.binary), cwd=here
         )
         self.url = f"http://127.0.0.1:{port}"
         deadline = time.time() + 600  # loading a big model from a slow disk can take minutes
@@ -193,6 +192,54 @@ class LlamaServer:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
         self._log.close()
+
+
+def _library_env(binary: Path) -> dict[str, str]:
+    here = str(Path(binary).resolve().parent)
+    return {**os.environ, "LD_LIBRARY_PATH": here + ":" + os.environ.get("LD_LIBRARY_PATH", "")}
+
+
+def probe(binary: Path) -> str:
+    """ "" if this llama-server starts on this machine, else the reason (its own first error)."""
+    try:
+        out = subprocess.run(  # noqa: S603
+            [str(binary), "--version"], capture_output=True, text=True, timeout=30,
+            env=_library_env(binary), cwd=Path(binary).resolve().parent, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return str(exc)
+    if out.returncode == 0:
+        return ""
+    lines = (out.stderr or out.stdout).strip().splitlines()
+    return lines[0] if lines else f"exit code {out.returncode}"
+
+
+def find_llama_server(roots: list[Path], max_depth: int = 6) -> Path:
+    """The first llama-server on this machine that really STARTS.
+
+    You may have several builds (other distros, other CPUs). A build made for a newer system
+    fails on load, so every candidate is tried with --version and the first good one wins.
+    """
+    candidates: list[Path] = []
+    if on_path := shutil.which("llama-server"):
+        candidates.append(Path(on_path))
+    for folder, files in _walk(roots, max_depth):
+        path = folder / "llama-server"
+        if "llama-server" in files and os.access(path, os.X_OK) and path not in candidates:
+            candidates.append(path)
+    failures = []
+    for path in candidates:
+        if not runs_on_this_machine(path):
+            continue
+        why = probe(path)
+        if not why:
+            return path
+        failures.append(f"{path}\n    {why}")
+    if failures:
+        raise SawtakError(
+            "found llama-server but none of them starts here:\n" + "\n".join(failures)
+        )
+    raise SawtakError("llama-server not found (use --search DIR, or set its path in Settings)")
 
 
 def choose_llm(settings: settings_mod.Settings, roots: list[Path]) -> Path:
@@ -300,13 +347,12 @@ def run_translate(
         elif settings.llm_url:
             work(LlmClient(settings.llm_url), settings.llm_url)
         else:
-            binary = settings.llm_bin if settings.llm_bin else find_binary(["llama-server"], roots)
-            if settings.llm_bin and not Path(settings.llm_bin).is_file():
-                raise SawtakError(f"llama-server not found at {settings.llm_bin}")
-            if not binary:
-                raise SawtakError(
-                    "llama-server not found (use --search DIR, or set an LLM address)"
-                )
+            if settings.llm_bin:
+                binary = Path(settings.llm_bin)
+                if not binary.is_file():
+                    raise SawtakError(f"llama-server not found at {settings.llm_bin}")
+            else:
+                binary = find_llama_server(roots)
             model = choose_llm(settings, roots)
             store.update(job_id, en={**store.get(job_id)["en"], "note": "loading"})
             with LlamaServer(Path(binary), model, settings.threads, folder / "log.txt") as server:
