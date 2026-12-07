@@ -199,3 +199,11 @@ html[dir="rtl"] .drawer { transform:translateX(-105%); }
 .num.short { width:5rem; }
 ul.plan { margin:.4rem 0; padding-inline-start:1.2rem; font-size:.85rem; color:var(--sub); }
 @keyframes fadeup { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+
+/* translate sheet inside a job card: grows in, shrinks out */
+.sheet { display:flex; flex-direction:column; gap:.5rem; margin-top:.7rem; padding:.7rem; background:var(--base); border:1px solid var(--s1); border-radius:12px;
+  opacity:0; transform:translateY(-6px) scaleY(.9); transform-origin:top; transition:opacity var(--t) var(--ease), transform var(--t) var(--ease); }
+.sheet.open { opacity:1; transform:none; }
+.sheet label { font-size:.85rem; color:var(--sub); }
+.sheet textarea.desc { width:100%; font:inherit; color:var(--text); background:var(--mantle); border:1px solid var(--s1); border-radius:10px; padding:.5rem; resize:vertical; }
+.btn[disabled] { opacity:.5; pointer-events:none; }

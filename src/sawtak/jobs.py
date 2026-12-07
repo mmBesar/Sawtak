@@ -81,6 +81,8 @@ class JobStore:
             "duration": 0.0,
             "eta_seconds": None,
             "pinned": False,  # a pinned job is never removed by cleanup
+            "description": "",  # a line about the video, used by the translator
+            "en": {"status": "", "pct": None, "note": "", "error": "", "model": ""},  # stage 2
             "preview": "",  # "", "building", "ready" or "failed": the browser-playable copy
             "steps": [
                 {"key": k, "label": label, "status": "pending", "pct": None, "note": ""}

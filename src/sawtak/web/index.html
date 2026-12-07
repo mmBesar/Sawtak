@@ -18,6 +18,7 @@
     <span id="engine" class="pill"></span>
     <div class="spacer"></div>
     <button class="btn ghost" id="btn-files" data-t="files"></button>
+    <button class="btn ghost" id="btn-gloss" data-t="glossary"></button>
     <button class="btn ghost" id="btn-terms" data-t="dictionary"></button>
     <button class="btn ghost" id="btn-settings" data-t="settings"></button>
   </header>
@@ -31,7 +32,7 @@
       <h2 data-t="s1_title"></h2>
       <div id="model-row" class="model-row"></div>
       <label class="drop" id="drop">
-        <input type="file" id="file" accept="audio/*,video/*,.mkv,.m4a,.wav,.mp3,.mp4,.webm,.ogg,.flac" hidden>
+        <input type="file" id="file" accept="audio/*,video/*,.mkv,.m4a,.wav,.mp3,.mp4,.webm,.ogg,.flac,.srt" hidden>
         <div class="drop-icon">⬆</div>
         <div class="drop-title" data-t="drop_title"></div>
         <div class="drop-sub" data-t="drop_sub"></div>
@@ -79,6 +80,14 @@
   <aside class="drawer wide" id="drawer-files" aria-hidden="true">
     <div class="drawer-head"><h3 data-t="files"></h3><button class="btn ghost close" data-close>✕</button></div>
     <div class="drawer-body" id="files-body"></div>
+  </aside>
+  <aside class="drawer" id="drawer-gloss" aria-hidden="true">
+    <div class="drawer-head"><h3 data-t="glossary"></h3><button class="btn ghost close" data-close>✕</button></div>
+    <div class="drawer-body">
+      <p class="hint" data-t="gloss_hint"></p>
+      <textarea id="gloss-text" class="ar mono" dir="auto" spellcheck="false"></textarea>
+      <div class="row"><button class="btn primary" id="gloss-save" data-t="save"></button><span id="gloss-ok" class="pill ok" hidden data-t="saved"></span></div>
+    </div>
   </aside>
   <aside class="drawer" id="drawer-terms" aria-hidden="true">
     <div class="drawer-head"><h3 data-t="dictionary"></h3><button class="btn ghost close" data-close>✕</button></div>

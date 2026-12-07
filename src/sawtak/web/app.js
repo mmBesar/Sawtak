@@ -54,6 +54,9 @@ const T = {
     c_none: "لا شيء للحذف بهذه الاختيارات", c_will: "سيُحذف", c_jobs: "مهمة", c_files: "ملف", c_run: "نفّذ التنظيف", c_freed: "تم تحرير", c_safe: "المهام المثبّتة وقيد التنفيذ لا تُمس أبداً.",
     auto: "تلقائي", a_days: "حذف المهام المنتهية الأقدم من (أيام، 0 = أبداً)", a_audio: "احذف الصوت المؤقت بعد انتهاء كل مهمة", a_export: "انسخ كل ترجمة منتهية إلى مجلد (اتركه فارغاً للإيقاف)",
     del_confirm_sz: "حذف المهمة وكل ملفاتها؟", no_media: "الملف الأصلي محذوف؛ التدقيق والتحرير يعملان بدون فيديو.", trimmed: "تم الحذف",
+    glossary: "المصطلحات الإنجليزية", gloss_hint: "سطر لكل مصطلح: العربي كما يُنطق = الإنجليزي الصحيح. يُرسَل للمترجم فقط ما يظهر في الجزء الذي يترجمه.",
+    translate: "ترجم إلى الإنجليزية", retranslate: "أعد الترجمة", download_en: "تنزيل SRT إنجليزي", desc_label: "وصف قصير للفيديو (يساعد المترجم)", desc_ph: "مثال: مراجعة نظام فيدورا ٤٤ وركستيشن على Orange Pi",
+    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
     threads: "عدد أنوية المعالج", threads_hint: "الأنوية الأربعة الصغيرة أبطأ؛ جرّب 8 ثم 12 وقارن الوقت.", max_chars: "أقصى طول للترجمة (حرف)", max_hint: "الأطول يُقسَّم تلقائياً للقراءة المريحة.", about: "تقريباً", cores_all: "كل الأنوية",
   },
   en: {
@@ -88,6 +91,9 @@ const T = {
     c_none: "Nothing to delete with these choices", c_will: "Will remove", c_jobs: "job(s)", c_files: "file(s)", c_run: "Run cleanup", c_freed: "Freed", c_safe: "Pinned and running jobs are never touched.",
     auto: "Automatic", a_days: "Delete finished jobs older than (days, 0 = never)", a_audio: "Delete the temporary audio when a job finishes", a_export: "Copy every finished subtitle to a folder (leave empty to turn off)",
     del_confirm_sz: "Delete this job and all its files?", no_media: "The original file was removed; the audit and editing work without video.", trimmed: "Removed",
+    glossary: "English terms", gloss_hint: "One per line: Arabic as spoken = the right English term. Only the terms that appear in the part being translated are sent to the model.",
+    translate: "Translate to English", retranslate: "Translate again", download_en: "Download English SRT", desc_label: "A short description of the video (helps the translator)", desc_ph: "e.g. Review of Fedora 44 Workstation on the Orange Pi",
+    en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
     threads: "CPU cores to use", threads_hint: "The 4 small cores are slower: try 8, then 12, and compare the time.", max_chars: "Longest subtitle (characters)", max_hint: "Longer ones are split automatically for easy reading.", about: "about", cores_all: "all cores",
   },
 };
@@ -140,7 +146,7 @@ function applyLang() {
 }
 
 // ---------------------------------------------------------------- drawers and sheets (all animated)
-const drawers = { settings: $("#drawer-settings"), terms: $("#drawer-terms"), files: $("#drawer-files") };
+const drawers = { settings: $("#drawer-settings"), terms: $("#drawer-terms"), gloss: $("#drawer-gloss"), files: $("#drawer-files") };
 function openDrawer(name) {
   Object.entries(drawers).forEach(([k, d]) => { const on = k === name; d.classList.toggle("open", on); d.setAttribute("aria-hidden", String(!on)); });
   $("#scrim").classList.add("open");
@@ -152,6 +158,11 @@ function closeDrawers() {
 $("#btn-settings").onclick = () => openDrawer("settings");
 $("#btn-files").onclick = () => { openDrawer("files"); loadFiles(); };
 $("#btn-terms").onclick = async () => { openDrawer("terms"); try { $("#terms-text").value = await api("/api/terms"); } catch (e) { toast(e.message); } };
+$("#btn-gloss").onclick = async () => { openDrawer("gloss"); try { $("#gloss-text").value = await api("/api/glossary"); } catch (e) { toast(e.message); } };
+$("#gloss-save").onclick = async () => {
+  try { await api("/api/glossary", { method: "PUT", body: $("#gloss-text").value }); const ok = $("#gloss-ok"); ok.hidden = false; setTimeout(() => (ok.hidden = true), 1800); }
+  catch (e) { toast(tr("failed") + ": " + e.message); }
+};
 $("#scrim").onclick = closeDrawers;
 document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeDrawers));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDrawers(); closeAudit(); } });
@@ -184,7 +195,11 @@ function renderSettings() {
     const f2 = el("div", { class: "field" }, el("label", {}, tr("max_chars")),
       el("input", { type: "number", min: "20", max: "120", value: String(info.settings.max_chars), class: "num", onchange: (e) => saveSetting("max_chars", e.target.value) }),
       el("div", { class: "hint" }, tr("max_hint")));
-    body.append(f1, f2);
+    const f3 = el("div", { class: "field" }, el("label", {}, tr("llm_url")),
+      el("input", { type: "text", class: "num mono", dir: "ltr", placeholder: "http://127.0.0.1:8081", value: info.settings.llm_url || "",
+        onchange: async (e) => { try { await putSettings({ llm_url: e.target.value.trim() }); toast(tr("saved")); } catch { toast(tr("failed")); } } }),
+      el("div", { class: "hint" }, tr("llm_url_hint")));
+    body.append(f1, f2, f3);
   }
   renderModelSettings(body);
   if (info && info.engines) {
@@ -322,7 +337,7 @@ function renderStages() {
     el("span", { class: "pill tag" + (active ? " ok" : "") }, tr(active ? "ready" : "soon")),
     el("h4", {}, el("span", { class: "num" }, String(n)), tr("stage" + n)),
     el("p", {}, tr("p" + n)), el("p", { class: "io" }, tr("in" + n)), el("p", { class: "io" }, tr("out" + n)));
-  root.append(card(1, true), card(2, false), card(3, false));
+  root.append(card(1, true), card(2, true), card(3, false));
 }
 function renderEngine() {
   const e = $("#engine"); const ok = info && info.engines && info.engines.ok;
@@ -355,10 +370,22 @@ function jobCard(j) {
   }
   if (j.models && j.models.whisper) card.append(el("div", { class: "models" }, `${tr("model_label")}: ${j.models.whisper}`));
   if (j.error) card.append(el("div", { class: "err", dir: "ltr" }, j.error));
+  const en = j.en || {};
+  if (en.status === "queued" || en.status === "running") {
+    const loading = en.note === "loading" || en.note === "0" || !en.pct;
+    card.append(el("div", { class: "models" }, "EN · " + (en.model || "")),
+      el("div", { class: "bar" + (loading ? " busy" : "") }, el("i", { style: `width:${en.pct || 0}%` })),
+      el("div", { class: "eta" }, loading ? tr("en_loading") + "…" : `${en.note}${en.eta ? " · " + tr("eta") + ": " + fmtEta(en.eta) : ""}`));
+  }
+  if (en.status === "error") card.append(el("div", { class: "err", dir: "ltr" }, "EN: " + en.error));
+  if (en.status === "done" && en.flagged) card.append(el("div", { class: "err" }, `${en.flagged} ${tr("en_flag")}`));
   const btns = el("div", { class: "row", style: "margin-top:.8rem" });
   if (j.status === "done") {
-    btns.append(el("button", { class: "btn primary", onclick: () => openAudit(j.id) }, tr("open_audit")),
-      el("a", { class: "btn", href: `/api/jobs/${j.id}/srt` }, tr("download")));
+    const enBusy = en.status === "queued" || en.status === "running";
+    btns.append(el("button", { class: "btn", onclick: () => openAudit(j.id) }, tr("open_audit")));
+    btns.append(el("button", { class: "btn" + (en.status === "done" ? "" : " primary"), disabled: enBusy, onclick: () => askTranslate(j) }, tr(en.status === "done" ? "retranslate" : "translate")));
+    if (en.status === "done") btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")));
+    btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt` }, tr("download")));
     if (j.took) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(j.took)}`));
   }
   btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => removeJob(j.id) }, tr("del")));
@@ -376,14 +403,32 @@ function renderJobs() {
   }));
   if (!jobs.length) root.append(el("p", { class: "hint" }, tr("none")));
 }
+function askTranslate(j) {
+  // a small animated sheet: one line about the video, then go
+  const box = el("div", { class: "sheet" }, el("label", {}, tr("desc_label")),
+    el("textarea", { id: "desc", class: "desc", rows: "2", placeholder: tr("desc_ph") }, j.description || ""),
+    el("div", { class: "row" },
+      el("button", { class: "btn primary", onclick: async () => {
+        try {
+          const upd = await api(`/api/jobs/${j.id}/translate`, { method: "POST", body: JSON.stringify({ description: $("#desc").value }) });
+          const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd);
+        } catch (e) { toast(e.message); }
+        box.classList.remove("open"); setTimeout(() => box.remove(), 300);
+      } }, tr("translate")),
+      el("button", { class: "btn ghost", onclick: () => { box.classList.remove("open"); setTimeout(() => box.remove(), 300); } }, "✕")));
+  const card = document.querySelector(`.job[data-id="${j.id}"]`) || $("#jobs");
+  card.append(box); requestAnimationFrame(() => box.classList.add("open")); $("#desc").focus();
+}
 function follow(job) {
-  if (sources[job.id] || !["queued", "running"].includes(job.status)) return;
+  const enBusy = job.en && ["queued", "running"].includes(job.en.status);
+  if (sources[job.id] || !(["queued", "running"].includes(job.status) || enBusy)) return;
   const es = new EventSource(`/api/jobs/${job.id}/events`); sources[job.id] = es;
   es.onmessage = (m) => {
     const j = JSON.parse(m.data); const i = jobs.findIndex((x) => x.id === j.id);
     if (i >= 0) jobs[i] = j; else jobs.unshift(j);
     renderJobs();
-    if (j.status === "done" || j.status === "error") { es.close(); delete sources[j.id]; }
+    const busy = ["queued", "running"].includes(j.status) || (j.en && ["queued", "running"].includes(j.en.status));
+    if (!busy) { es.close(); delete sources[j.id]; }
   };
   es.onerror = () => { es.close(); delete sources[job.id]; };
 }

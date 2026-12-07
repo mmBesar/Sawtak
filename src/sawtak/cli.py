@@ -315,6 +315,49 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_translate(args: argparse.Namespace) -> int:
+    from . import translate
+
+    src = Path(args.file)
+    if not src.is_file():
+        raise SawtakError(f"file not found: {src}")
+    home = Path(args.home) if args.home else default_home()
+    store = JobStore(home)
+    state = store.create(src.name)
+    jid = state["id"]
+    (store.dir(jid) / "ar.reviewed.srt").write_text(
+        src.read_text(encoding="utf-8-sig"), encoding="utf-8"
+    )
+    store.update(jid, status="done")
+    options = settings_mod.load(home)
+    if args.llm_url:
+        options.llm_url = args.llm_url
+    if args.llm_model:
+        options.llm_model = args.llm_model
+    roots = [Path(d) for d in options.model_dirs] + [Path(s) for s in args.search]
+    roots += [Path(s) for s in os.environ.get("SAWTAK_SEARCH", "").split(os.pathsep) if s]
+    print(f"Translating {src.name} (job {jid}) ...")
+    thread = threading.Thread(
+        target=translate.run_translate, args=(store, jid, options, roots, None, args.description)
+    )
+    thread.start()
+    last = ""
+    while thread.is_alive():
+        en = store.get(jid)["en"]
+        line = f"  {en.get('note', '')} {en.get('pct') or 0}% {en.get('model', '')}".strip()
+        if line != last:
+            print(line)
+            last = line
+        thread.join(2)
+    en = store.get(jid)["en"]
+    if en["status"] != "done":
+        raise SawtakError(en.get("error") or "translation failed")
+    out = Path(args.out) if args.out else src.with_name(src.stem.removesuffix(".ar") + ".en.srt")
+    out.write_text((store.dir(jid) / "en.auto.srt").read_text(encoding="utf-8"), encoding="utf-8")
+    print(f"Done: {out}  ({en.get('flagged', 0)} line(s) need a look)")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     home = Path(args.home) if args.home else default_home()
     server.serve(home, _engines_getter(args), args.host, args.port)
@@ -415,6 +458,18 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--out", help="where to write the SRT (default: next to the media)")
     _engine_options(t)
     t.set_defaults(func=cmd_transcribe, network=False)
+
+    tr = sub.add_parser("translate", help="stage 2: Arabic .srt -> English .srt (local model)")
+    tr.add_argument("file", help="an Arabic SRT file")
+    tr.add_argument("--out", help="where to write the English SRT (default: next to the input)")
+    tr.add_argument("--description", default="", help="one line about the video, helps the model")
+    tr.add_argument("--llm-url", default="", help="use a running OpenAI-compatible server")
+    tr.add_argument(
+        "--llm-model", default="", help="a GGUF file (default: your choice in Settings)"
+    )
+    tr.add_argument("--home", help="Sawtak data folder")
+    tr.add_argument("--search", action="append", default=[], help="folder to look in (repeatable)")
+    tr.set_defaults(func=cmd_translate, network=False)
 
     sv = sub.add_parser("serve", help="the web page (upload, live progress, audit editor)")
     sv.add_argument("--host", default="0.0.0.0", help="address to listen on (default 0.0.0.0)")

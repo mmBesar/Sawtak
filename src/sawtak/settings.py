@@ -54,6 +54,7 @@ class Settings:
     whisper_model: str = ""  # chosen speech model (path); empty = automatic
     vad_model: str = ""  # chosen voice-detection model; empty = automatic
     llm_model: str = ""  # chosen translation model; empty = automatic (Stage 2)
+    llm_url: str = ""  # use an already-running OpenAI-compatible server instead of starting one
     confirmed_models: list[str] = field(default_factory=list)  # unverified ones you accepted
     sub_style: dict = field(default_factory=lambda: dict(STYLE_DEFAULT))  # subtitle look
     auto_clean_days: int = 0  # remove finished, unpinned jobs older than this many days (0 = never)
@@ -71,7 +72,7 @@ class Settings:
         self.auto_clean_days = min(max(int(self.auto_clean_days), 0), 3650)
         self.auto_delete_audio = bool(self.auto_delete_audio)
         self.export_dir = str(self.export_dir or "").strip()
-        for name in ("whisper_model", "vad_model", "llm_model"):
+        for name in ("whisper_model", "vad_model", "llm_model", "llm_url"):
             setattr(self, name, str(getattr(self, name) or "").strip())
         return self
 

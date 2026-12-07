@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Stage 2 tests: a tiny fake OpenAI-style server stands in for the real model."""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import pytest
+
+from sawtak import settings, srt, translate
+from sawtak.jobs import JobStore
+from sawtak.server import start_in_thread
+from sawtak.transcribe import Engines
+
+AR = (
+    "1\n00:00:00,000 --> 00:00:02,000\nافتح فدورة وركستيشن\n\n"
+    "2\n00:00:02,000 --> 00:00:04,000\nوشوف أر بي إم\n\n"
+    "3\n00:00:04,000 --> 00:00:06,000\nتمام كده\n"
+)
+
+
+@pytest.fixture
+def fake_llm():
+    """Answers `N: ...` lines. `drop` = line numbers it forgets on the first try."""
+    seen: list[str] = []
+    state = {"drop": set()}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            prompt = body["messages"][0]["content"]
+            seen.append(prompt)
+            tail = prompt.split("Translate these lines:\n")[1]
+            lines = re.findall(r"^(\d+): ", tail, re.M)
+            out = "<think>hmm</think>\n" + "\n".join(
+                f"{n}: EN{n}" for n in lines if n not in state["drop"]
+            )
+            state["drop"] = set()  # only forgets once: the retry works
+            data = json.dumps({"choices": [{"message": {"content": out}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    httpd = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}", seen, state
+    httpd.shutdown()
+
+
+def test_reply_parsing_ignores_chatter_and_thinking():
+    reply = "<think>x\n1: no</think>\nSure!\n```\n1: Hello\n2) World\n9: stray\n```"
+    assert translate.parse_reply(reply, [1, 2]) == {1: "Hello", 2: "World"}
+
+
+def test_prompt_only_carries_needed_glossary_description_and_context():
+    cues = srt.parse(AR)
+    gloss = translate.parse_glossary("# c\nفدورة = Fedora\nدوكر = Docker\n")
+    p = translate.build_prompt(cues[:1], [1], gloss, "a Fedora review", [("قبل", "before")])
+    assert "فدورة = Fedora" in p and "Docker" not in p
+    assert "a Fedora review" in p and "قبل  ->  before" in p and "1: افتح" in p
+
+
+def test_missing_lines_are_asked_again_and_hopeless_ones_flagged(fake_llm):
+    url, seen, state = fake_llm
+    client = translate.LlmClient(url)
+    cues = srt.parse(AR)
+    state["drop"] = {"2"}
+    out, flagged = translate.translate_cues(cues, client.chat, [], batch_size=10)
+    assert [c.text for c in out] == ["EN1", "EN2", "EN3"] and flagged == [] and len(seen) == 2
+    out, flagged = translate.translate_cues(cues, lambda _p: "nothing useful", [], batch_size=10)
+    assert flagged == [1, 2, 3] and all(c.text == "" for c in out)
+
+
+def test_context_from_the_previous_batch_is_sent(fake_llm):
+    url, seen, _ = fake_llm
+    translate.translate_cues(srt.parse(AR), translate.LlmClient(url).chat, [], batch_size=2)
+    assert "->  EN2" in seen[1]
+
+
+def test_long_english_is_split_with_the_same_timing(fake_llm):
+    long = "word " * 30
+    cues = [srt.Cue(0, 6, "نص")]
+    out, _ = translate.translate_cues(cues, lambda _p: f"1: {long}", [], max_chars=40)
+    assert len(out) > 1 and out[0].start == 0 and abs(out[-1].end - 6) < 0.01
+    assert all(len(c.text) <= 45 for c in out)
+
+
+def test_run_translate_writes_english_and_reports(tmp_path, fake_llm):
+    url, _, _ = fake_llm
+    store = JobStore(tmp_path / "home")
+    jid = store.create("talk.srt")["id"]
+    (store.dir(jid) / "ar.reviewed.srt").write_text(AR, encoding="utf-8")
+    translate.run_translate(
+        store, jid, settings.load(store.home), [], translate.LlmClient(url, "m")
+    )
+    en = store.get(jid)["en"]
+    assert en["status"] == "done" and en["pct"] == 100 and en["model"] == "m"
+    assert "EN1" in (store.dir(jid) / "en.auto.srt").read_text(encoding="utf-8")
+
+
+def test_a_missing_model_or_binary_is_a_clear_error_on_the_job(tmp_path):
+    store = JobStore(tmp_path / "home")
+    jid = store.create("talk.srt")["id"]
+    (store.dir(jid) / "ar.auto.srt").write_text(AR, encoding="utf-8")
+    translate.run_translate(store, jid, settings.load(store.home), [tmp_path])
+    en = store.get(jid)["en"]
+    assert en["status"] == "error" and "llama-server" in en["error"]
+
+
+def test_web_upload_srt_then_translate_then_download(tmp_path, fake_llm):
+    url, _, _ = fake_llm
+    home = tmp_path / "home"
+    settings.save(home, {"llm_url": url})
+    httpd, base, app = start_in_thread(home, lambda: Engines(whisper_bin=Path("/bin/true")))
+
+    def call(path, data=None, method=None):
+        req = urllib.request.Request(base + path, data=data, method=method)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, r.read()
+
+    try:
+        _, body = call("/api/jobs?name=talk.srt", AR.encode(), "POST")
+        job = json.loads(body)
+        assert job["status"] == "done" and job["media"] == ""
+        call(
+            f"/api/jobs/{job['id']}/translate",
+            json.dumps({"description": "Fedora"}).encode(),
+            "POST",
+        )
+        for _ in range(100):
+            en = json.loads(call(f"/api/jobs/{job['id']}")[1])["en"]
+            if en["status"] in ("done", "error"):
+                break
+            time.sleep(0.1)
+        assert en["status"] == "done", en
+        assert json.loads(call(f"/api/jobs/{job['id']}")[1])["description"] == "Fedora"
+        got = call(f"/api/jobs/{job['id']}/srt?lang=en")[1].decode()
+        assert "EN1" in got and "افتح" not in got
+        assert "فدورة" in call(f"/api/jobs/{job['id']}/srt")[1].decode()
+        assert "Fedora" in call("/api/glossary")[1].decode()
+        call("/api/glossary", b"x = y\n", "PUT")
+        assert call("/api/glossary")[1] == b"x = y\n"
+        with pytest.raises(Exception, match="400|500"):
+            call("/api/jobs?name=bad.srt", b"not subtitles", "POST")
+    finally:
+        httpd.shutdown()

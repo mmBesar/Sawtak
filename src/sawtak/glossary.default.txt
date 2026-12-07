@@ -1,0 +1,17 @@
+# Sawtak glossary: Arabic as spoken = the English term to write.   (one per line, # = comment)
+# Only entries that appear in a batch of subtitles are sent to the model, so a long list is fine.
+فيدورا = Fedora
+وركستيشن = Workstation
+كوكبيت = Cockpit
+أناكوندا = Anaconda
+أر بي إم = RPM
+دي إن إف = DNF
+توقيعات الحزم = package signatures
+كي دي اي = KDE
+جنوم = GNOME
+لينكس = Linux
+أوبونتو = Ubuntu
+ريد هات = Red Hat
+دوكر = Docker
+كيرنل = kernel
+ريبو = repo

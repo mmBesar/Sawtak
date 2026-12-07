@@ -1,0 +1,314 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Stage 2: Arabic subtitles -> English subtitles, with a local model (llama.cpp).
+
+Input is ANY Arabic SRT (from stage 1, from your audit, or a file you bring). Quality comes from
+what we tell the model, not from a bigger model:
+
+  * a glossary (Arabic as spoken = the real English term), only the entries a batch needs
+  * a short description of the video, written by you
+  * a few lines of context before each batch (the Arabic AND our English for them)
+  * small batches, strict `N: text` format, and a retry line by line if something is missing
+
+The model comes from a running server you point us to (`llm_url`, any OpenAI-compatible one such
+as llama-server) or, by default, Sawtak starts `llama-server` itself with the model you chose and
+stops it afterwards, so it does not eat RAM while you do other things.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import modelscan, srt, subsplit
+from . import settings as settings_mod
+from .asrbench import find_binary
+from .errors import SawtakError
+from .jobs import JobStore
+
+GLOSSARY_DEFAULT = Path(__file__).with_name("glossary.default.txt")
+_LINE = re.compile(r"^\s*(\d+)\s*[:.)\-]\s*(.+?)\s*$")
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
+# ---- glossary -------------------------------------------------------------------------------
+def load_glossary(home: Path) -> str:
+    path = home / "glossary.txt"
+    if not path.is_file():
+        home.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(GLOSSARY_DEFAULT, path)
+    return path.read_text(encoding="utf-8")
+
+
+def parse_glossary(text: str) -> list[tuple[str, str]]:
+    pairs = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            ar, en = (p.strip() for p in line.split("=", 1))
+            if ar and en:
+                pairs.append((ar, en))
+    return pairs
+
+
+# ---- the prompt -----------------------------------------------------------------------------
+def build_prompt(
+    batch: list[srt.Cue],
+    numbers: list[int],
+    glossary: list[tuple[str, str]],
+    description: str = "",
+    context: list[tuple[str, str]] | None = None,
+    max_chars: int = 42,
+) -> str:
+    text = " ".join(c.text for c in batch)
+    used = [f"{a} = {e}" for a, e in glossary if a in text]
+    parts = [
+        "You translate subtitles for an Arabic (Egyptian dialect) Linux and technology "
+        "YouTube channel into natural, concise English.",
+        "Rules:",
+        "- Output exactly one line per input line, in the form `N: English text`, "
+        "using the same numbers. No notes, no extra lines.",
+        "- Never merge, drop or reorder lines. If a sentence continues on the next line, "
+        "translate each line so it reads as a continuation.",
+        "- Technical terms are spoken in Arabic letters (for example أر بي إم is RPM). "
+        "Write the real English term or product name with its correct spelling and capitals.",
+        f"- Keep each line short, about {max_chars} characters or fewer when possible.",
+        "- Translate only what is said; do not add explanations.",
+    ]
+    if description.strip():
+        parts.append(f"\nAbout this video: {description.strip()}")
+    if used:
+        parts.append("\nGlossary (always use these):\n" + "\n".join(used))
+    if context:
+        parts.append(
+            "\nPrevious lines, for context only (do not translate again):\n"
+            + "\n".join(f"{ar}  ->  {en}" for ar, en in context)
+        )
+    parts.append(
+        "\nTranslate these lines:\n"
+        + "\n".join(f"{n}: {c.text}" for n, c in zip(numbers, batch, strict=True))
+    )
+    return "\n".join(parts)
+
+
+def parse_reply(reply: str, numbers: list[int]) -> dict[int, str]:
+    """`N: text` lines -> {N: text}. Thinking blocks, code fences and chatter are ignored."""
+    reply = _THINK.sub("", reply).replace("```", "")
+    found: dict[int, str] = {}
+    for line in reply.splitlines():
+        m = _LINE.match(line)
+        if m and int(m.group(1)) in numbers and int(m.group(1)) not in found:
+            found[int(m.group(1))] = m.group(2).strip().strip('"')
+    return found
+
+
+# ---- talking to the model -------------------------------------------------------------------
+@dataclass
+class LlmClient:
+    """OpenAI-compatible chat endpoint (llama-server, or anything else you run)."""
+
+    base_url: str
+    model: str = ""
+    timeout: int = 900
+
+    def chat(self, prompt: str) -> str:
+        body = {
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.2,
+            "max_tokens": 1024,
+            "stream": False,
+            "chat_template_kwargs": {"enable_thinking": False},  # no long "thinking" on Qwen3
+        }
+        if self.model:
+            body["model"] = self.model
+        req = urllib.request.Request(
+            self.base_url.rstrip("/") + "/v1/chat/completions",
+            json.dumps(body).encode(),
+            {"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:  # noqa: S310 - local
+                return json.load(r)["choices"][0]["message"]["content"] or ""
+        except (urllib.error.URLError, OSError, KeyError, ValueError) as exc:
+            raise SawtakError(f"the translation model did not answer: {exc}") from exc
+
+
+class LlamaServer:
+    """Start `llama-server` with one model on a free local port; stop it when done."""
+
+    def __init__(self, binary: Path, model: Path, threads: int, log: Path, ctx: int = 4096):
+        self.binary, self.model, self.threads, self.ctx, self.log = binary, model, threads, ctx, log
+        self.proc: subprocess.Popen | None = None
+        self.url = ""
+
+    def __enter__(self) -> LlamaServer:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        cmd = [
+            str(self.binary), "-m", str(self.model), "-c", str(self.ctx),
+            "-t", str(self.threads), "--host", "127.0.0.1", "--port", str(port),
+        ]  # fmt: skip
+        self._log = self.log.open("ab")
+        self._log.write(("\n$ " + " ".join(cmd) + "\n").encode())
+        self.proc = subprocess.Popen(cmd, stdout=self._log, stderr=subprocess.STDOUT)  # noqa: S603
+        self.url = f"http://127.0.0.1:{port}"
+        deadline = time.time() + 600  # loading a big model from a slow disk can take minutes
+        while time.time() < deadline:
+            if self.proc.poll() is not None:
+                raise SawtakError(f"llama-server stopped at start (see {self.log.name})")
+            try:
+                with urllib.request.urlopen(self.url + "/health", timeout=2) as r:  # noqa: S310
+                    if r.status == 200:
+                        return self
+            except (urllib.error.URLError, OSError):
+                pass
+            time.sleep(1)
+        raise SawtakError("llama-server did not become ready in 10 minutes")
+
+    def __exit__(self, *exc) -> None:
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        self._log.close()
+
+
+def choose_llm(settings: settings_mod.Settings, roots: list[Path]) -> Path:
+    if settings.llm_model and Path(settings.llm_model).is_file():
+        return Path(settings.llm_model)
+    pick = modelscan.default_pick(modelscan.scan(roots) if roots else [], "llm")
+    if pick is None:
+        raise SawtakError(
+            "no translation model found. Add the folder with your GGUF model in "
+            "Settings (Models) and choose one, or set an LLM address."
+        )
+    return Path(pick.path)
+
+
+# ---- the translation itself -----------------------------------------------------------------
+def translate_cues(
+    cues: list[srt.Cue],
+    chat: Callable[[str], str],
+    glossary: list[tuple[str, str]],
+    description: str = "",
+    batch_size: int = 10,
+    context_lines: int = 3,
+    max_chars: int = 42,
+    progress: Callable[[int, int], None] | None = None,
+) -> tuple[list[srt.Cue], list[int]]:
+    """Returns (English cues with the same timing, numbers of lines that need a human look)."""
+    english: dict[int, str] = {}
+    flagged: list[int] = []
+    for start in range(0, len(cues), batch_size):
+        idx = list(range(start, min(start + batch_size, len(cues))))
+        batch = [cues[i] for i in idx]
+        numbers = [i + 1 for i in idx]
+        recent = range(max(0, start - context_lines), start)
+        context = [(cues[i].text, english[i + 1]) for i in recent if (i + 1) in english]
+        got = parse_reply(
+            chat(build_prompt(batch, numbers, glossary, description, context, max_chars)), numbers
+        )
+        for n, c in zip(
+            numbers, batch, strict=True
+        ):  # whatever is missing: ask again, one line alone
+            if n not in got:
+                got.update(
+                    parse_reply(
+                        chat(build_prompt([c], [n], glossary, description, None, max_chars)), [n]
+                    )
+                )
+            if n not in got:
+                flagged.append(n)
+                got[n] = ""
+            english[n] = got[n]
+        if progress:
+            progress(min(start + batch_size, len(cues)), len(cues))
+    out: list[srt.Cue] = []
+    for i, c in enumerate(cues, 1):
+        out += (
+            subsplit.split_cue(srt.Cue(c.start, c.end, english[i]), max_chars)
+            if english[i]
+            else [srt.Cue(c.start, c.end, "")]
+        )
+    return out, flagged
+
+
+def source_srt(store: JobStore, job_id: str) -> Path:
+    folder = store.dir(job_id)
+    for name in ("ar.reviewed.srt", "ar.auto.srt"):
+        if (folder / name).is_file():
+            return folder / name
+    raise SawtakError("this job has no Arabic subtitles yet")
+
+
+def run_translate(
+    store: JobStore,
+    job_id: str,
+    settings: settings_mod.Settings,
+    roots: list[Path],
+    client: LlmClient | None = None,
+    description: str | None = None,
+) -> None:
+    """Translate one job's Arabic subtitles into en.auto.srt, reporting progress in its state."""
+    home, folder = store.home, store.dir(job_id)
+    started = time.time()
+    store.update(job_id, en={"status": "running", "pct": 0, "note": "", "error": "", "model": ""})
+    try:
+        cues = srt.parse(source_srt(store, job_id).read_text(encoding="utf-8"))
+        if not cues:
+            raise SawtakError("the Arabic subtitles are empty")
+        desc = description if description is not None else store.get(job_id).get("description", "")
+        glossary = parse_glossary(load_glossary(home))
+
+        def progress(done: int, total: int) -> None:
+            left = (time.time() - started) / max(done, 1) * (total - done)
+            store.update(job_id, en={**store.get(job_id)["en"], "pct": round(100 * done / total),
+                                     "note": f"{done}/{total}", "eta": round(left)})  # fmt: skip
+
+        def work(llm: LlmClient, label: str) -> None:
+            store.update(job_id, en={**store.get(job_id)["en"], "model": label, "note": "0"})
+            english, flagged = translate_cues(
+                cues, llm.chat, glossary, desc, max_chars=settings.max_chars, progress=progress
+            )
+            (folder / "en.auto.srt").write_text(srt.format(english), encoding="utf-8")
+            (folder / "en.flags.json").write_text(json.dumps(flagged), encoding="utf-8")
+
+        if client is not None:
+            work(client, client.model or "custom")
+        elif settings.llm_url:
+            work(LlmClient(settings.llm_url), settings.llm_url)
+        else:
+            binary = find_binary(["llama-server"], roots)
+            if not binary:
+                raise SawtakError(
+                    "llama-server not found (use --search DIR, or set an LLM address)"
+                )
+            model = choose_llm(settings, roots)
+            store.update(job_id, en={**store.get(job_id)["en"], "note": "loading"})
+            with LlamaServer(Path(binary), model, settings.threads, folder / "log.txt") as server:
+                work(LlmClient(server.url), model.name)
+        store.update(job_id, en={**store.get(job_id)["en"], "status": "done", "pct": 100,
+                                 "note": "", "eta": 0, "flagged": len(flagged_of(folder)),
+                                 "seconds": round(time.time() - started)})  # fmt: skip
+    except Exception as exc:  # noqa: BLE001 - shown on the card, never kills the worker
+        store.update(
+            job_id, en={**store.get(job_id).get("en", {}), "status": "error", "error": str(exc)}
+        )
+
+
+def flagged_of(folder: Path) -> list[int]:
+    try:
+        return json.loads((folder / "en.flags.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []

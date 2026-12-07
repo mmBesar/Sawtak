@@ -142,6 +142,18 @@ and words you fix by hand are offered as new dictionary rules.
 - **Subtitle look in the player:** the *Aa* button sets size, colour, weight, shadow, background and height; it works in fullscreen too (F or double-click). Saved on the server, so every browser agrees.
 - **Files:** the *Files* button shows where everything is saved (`$SAWTAK_HOME`, default `~/.local/share/sawtak`), disk use per video, and lets you pin a video, remove its temporary audio, preview or original, or delete it. *Clean up* previews exactly what would go (failed jobs, older than N days, temporary files, originals) before you confirm. Pinned and running jobs are never touched. Optional: delete finished jobs automatically after N days, and copy every finished SRT to a folder of your choice.
 
+## Stage 2: English subtitles
+
+Works on **any Arabic SRT**: a finished stage-1 job, or drop your own `.srt` on the page. Press *Translate to English* on the job (add one line about the video: it helps), or from the shell:
+
+```bash
+sawtak translate talk.ar.srt --description "Fedora 44 Workstation review" --search /mnt/data/ai
+```
+
+How the quality is built: your **English terms glossary** (button *English terms*: `فيدورا = Fedora`; only entries present in a batch are sent), the video description, three lines of context before each batch (Arabic and our English), small numbered batches with a line-by-line retry, and automatic splitting of long English lines (same *longest subtitle* setting). Lines the model could not produce are flagged for you.
+
+The model is the one you chose in Settings → Models (any GGUF: Gemma, Qwen...), run with `llama-server` that Sawtak starts and stops by itself, or an already-running OpenAI-compatible server (Settings → address). Output: `en.auto.srt` in the job, downloadable from the card. *Status: written and tested with a fake model; not yet measured against your reference translation.*
+
 ## Comparing speech engines on your own audio
 
 Leaderboards do not know your voice, your accent or your Linux vocabulary. `asr-bench`

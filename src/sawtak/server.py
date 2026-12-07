@@ -30,7 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, modelscan, srt, storage
+from . import __version__, modelscan, srt, storage, translate
 from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
@@ -58,16 +58,35 @@ class App:
         self.home = home
         self.store = JobStore(home)
         self.engines_getter = engines_getter
-        self.worker = Worker(self.store, engines_getter)
+        self.worker = Worker(self.store, engines_getter, self._translate_job)
         self.host, self.port = host, port
         self._fail_interrupted()
         threading.Thread(target=self._auto_clean_loop, daemon=True).start()
+
+    def search_roots(self) -> list[Path]:
+        """Folders to look in for llama-server and models: your model folders + --search."""
+        cfg = settings_mod.load(self.home)
+        roots = [Path(d) for d in cfg.model_dirs]
+        roots += [Path(p) for p in os.environ.get("SAWTAK_SEARCH", "").split(os.pathsep) if p]
+        try:
+            roots += list(self.engines_getter().search)
+        except SawtakError:
+            pass
+        return roots
+
+    def _translate_job(self, job_id: str) -> None:
+        translate.run_translate(
+            self.store, job_id, settings_mod.load(self.home), self.search_roots()
+        )
 
     def _fail_interrupted(self) -> None:
         """A job that was running when the server stopped cannot be resumed: say so."""
         for job in self.store.list():
             if job["status"] in ("running", "queued"):
                 self.store.update(job["id"], status="error", error="interrupted by a restart")
+            if (job.get("en") or {}).get("status") in ("running", "queued"):
+                self.store.update(job["id"], en={**job["en"], "status": "error",
+                                                 "error": "interrupted by a restart"})  # fmt: skip
 
     def _auto_clean_loop(self) -> None:
         """If you set "remove jobs older than N days", do it at start and every 6 hours."""
@@ -204,6 +223,9 @@ def make_handler(app: App):
                 return self._static("icon-192.png")
             if path == "/api/jobs":
                 return self._json(app.store.list())
+            if path == "/api/glossary":
+                text = translate.load_glossary(app.home)
+                return self._send(200, text.encode(), "text/plain; charset=utf-8")
             if path == "/api/terms":
                 load_terms(app.home)  # makes the file on first use
                 text = (app.home / "terms.txt").read_text(encoding="utf-8")
@@ -222,7 +244,8 @@ def make_handler(app: App):
             if what == "cues":
                 return self._json(self._cues(job_id))
             if what == "srt":
-                return self._download_srt(job_id, state)
+                lang = parse_qs(urlparse(self.path).query).get("lang", ["ar"])[0]
+                return self._download_srt(job_id, state, "en" if lang == "en" else "ar")
             return self._error(404, "not found")
 
         def _post(self) -> None:
@@ -241,6 +264,19 @@ def make_handler(app: App):
                 if not data.get("dry_run"):
                     out["freed"] = storage.execute(app.store, found)
                 return self._json(out)
+            m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/translate", url.path)
+            if m:
+                job_id = m.group(1)
+                state = self._job(job_id)
+                if (state.get("en") or {}).get("status") in ("running", "queued"):
+                    raise SawtakError("already translating")
+                translate.source_srt(app.store, job_id)  # fails clearly if there is no Arabic yet
+                data = json.loads(self._body() or b"{}")
+                app.store.update(job_id, description=str(data.get("description", ""))[:1000],
+                                 en={"status": "queued", "pct": 0, "note": "", "error": "",
+                                     "model": ""})  # fmt: skip
+                app.worker.submit(job_id, "translate")
+                return self._json(app.store.get(job_id), 202)
             m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/(pin|trim)", url.path)
             if m:
                 job_id, action = m.groups()
@@ -272,6 +308,12 @@ def make_handler(app: App):
             if path == "/api/terms":
                 (app.home).mkdir(parents=True, exist_ok=True)
                 (app.home / "terms.txt").write_text(self._body().decode("utf-8"), encoding="utf-8")
+                return self._json({"ok": True})
+            if path == "/api/glossary":
+                translate.load_glossary(app.home)
+                (app.home / "glossary.txt").write_text(
+                    self._body().decode("utf-8"), encoding="utf-8"
+                )
                 return self._json({"ok": True})
             m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/cues", path)
             if not m:
@@ -309,6 +351,18 @@ def make_handler(app: App):
             except Exception:
                 app.store.delete(state["id"])
                 raise
+            if ext == ".srt":  # Arabic subtitles you bring: skip stage 1, go straight to stage 2
+                text = target.read_text(encoding="utf-8-sig", errors="replace")
+                target.unlink()
+                if not srt.parse(text):
+                    app.store.delete(state["id"])
+                    raise SawtakError("this does not look like an SRT file")
+                (folder / "ar.reviewed.srt").write_text(
+                    srt.format(srt.parse(text)), encoding="utf-8"
+                )
+                done = [{**st, "status": "done"} for st in state["steps"]]
+                app.store.update(state["id"], status="done", steps=done)
+                return self._json(app.store.get(state["id"]), 201)
             app.store.update(state["id"], media=target.name)
             app.worker.submit(state["id"])
             self._json(app.store.get(state["id"]), 201)
@@ -326,7 +380,8 @@ def make_handler(app: App):
                     seen, idle = state["version"], 0
                     self.wfile.write(f"data: {json.dumps(state, ensure_ascii=False)}\n\n".encode())
                     self.wfile.flush()
-                    if state["status"] in ("done", "error"):
+                    en_busy = (state.get("en") or {}).get("status") in ("running", "queued")
+                    if state["status"] in ("done", "error") and not en_busy:
                         return
                 else:
                     idle += 1
@@ -418,11 +473,11 @@ def make_handler(app: App):
                     unique.append(s)
             self._json({"ok": True, "suggestions": unique})
 
-        def _download_srt(self, job_id: str, state: dict) -> None:
+        def _download_srt(self, job_id: str, state: dict, lang: str = "ar") -> None:
             folder = app.store.dir(job_id)
-            src = folder / "ar.reviewed.srt"
-            if not src.is_file():
-                src = folder / "ar.auto.srt"
+            names = ["en.reviewed.srt", "en.auto.srt"] if lang == "en" else [
+                "ar.reviewed.srt", "ar.auto.srt"]  # fmt: skip
+            src = next((folder / n for n in names if (folder / n).is_file()), folder / names[-1])
             if not src.is_file():
                 raise SawtakError("no subtitles yet")
             stem = Path(state["name"]).stem or "subtitles"
@@ -432,8 +487,8 @@ def make_handler(app: App):
             self._send(
                 200, src.read_bytes(), "application/x-subrip; charset=utf-8",
                 {"Content-Disposition": (
-                    f'attachment; filename="{plain}.ar.srt"; '
-                    f"filename*=UTF-8''{quote(stem + '.ar.srt')}"
+                    f'attachment; filename="{plain}.{lang}.srt"; '
+                    f"filename*=UTF-8''{quote(stem + '.' + lang + '.srt')}"
                 )},
             )  # fmt: skip
 
