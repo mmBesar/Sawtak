@@ -61,6 +61,18 @@ def srt_text(path: Path, start: float, end: float) -> str:
     return " ".join(out).strip()
 
 
+def spoken_chunks(path: Path, groups: int = 3, per_group: int = 4) -> list[str]:
+    """The first few sentences-worth of an English SRT: every `per_group` subtitles joined."""
+    texts = []
+    for block in re.split(r"\n\s*\n", path.read_text(encoding="utf-8-sig").strip()):
+        lines = block.strip().splitlines()
+        at = next((i for i, x in enumerate(lines) if "-->" in x), None)
+        if at is not None:
+            texts.append(" ".join(lines[at + 1 :]).strip())
+    chunks = [" ".join(texts[i : i + per_group]) for i in range(0, len(texts), per_group)]
+    return [c for c in chunks if c][:groups]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -77,6 +89,8 @@ def main() -> int:
     ap.add_argument("--model", default="Qwen/Qwen3-TTS-12Hz-0.6B-Base")
     ap.add_argument("--dtype", default="float32", choices=["float32", "bfloat16", "float16"])
     ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--say", help="an ENGLISH .srt made by Sawtak: speak its first lines")
+    ap.add_argument("--groups", type=int, default=3, help="how many chunks of --say to speak")
     ap.add_argument("--out", default="tts-out")
     args = ap.parse_args()
 
@@ -112,7 +126,9 @@ def main() -> int:
     took = time.time() - t0
     print(f"model loaded in {took:.0f}s ({args.model}, {args.dtype}, {args.threads} threads)")
 
-    for i, text in enumerate(SENTENCES, 1):
+    sentences = spoken_chunks(Path(args.say), args.groups) if args.say else SENTENCES
+    for i, text in enumerate(sentences, 1):
+        print(f"line {i} says: {text}")
         t = time.time()
         kwargs = {"x_vector_only_mode": True} if args.no_ref_text else {"ref_text": ref_text}
         wavs, sr = model.generate_voice_clone(
