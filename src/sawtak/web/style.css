@@ -205,3 +205,5 @@ ul.plan { margin:.4rem 0; padding-inline-start:1.2rem; font-size:.85rem; color:v
 .stage { text-align:start; font:inherit; color:inherit; cursor:pointer; transition:transform var(--t) var(--ease), border-color var(--t); }
 .stage:hover { transform:translateY(-2px); border-color:var(--accent); }
 .hint.big { font-size:1rem; padding:1.2rem; background:var(--mantle); border-radius:12px; }
+.logbox { margin:0; flex:1; overflow:auto; white-space:pre-wrap; word-break:break-word; font:.78rem/1.45 ui-monospace,Menlo,Consolas,monospace;
+  background:var(--crust,#000); color:var(--text); border:1px solid var(--s1); border-radius:10px; padding:.7rem; text-align:left; }

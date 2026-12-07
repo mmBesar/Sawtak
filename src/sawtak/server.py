@@ -243,6 +243,10 @@ def make_handler(app: App):
                 return self._media(job_id, state)
             if what == "cues":
                 return self._json(self._cues(job_id))
+            if what == "log":
+                tail = int(parse_qs(urlparse(self.path).query).get("tail", ["300"])[0])
+                text = app.store.read_log(job_id, max(10, min(tail, 5000)))
+                return self._send(200, text.encode(), "text/plain; charset=utf-8")
             if what == "srt":
                 lang = parse_qs(urlparse(self.path).query).get("lang", ["ar"])[0]
                 return self._download_srt(job_id, state, "en" if lang == "en" else "ar")

@@ -128,6 +128,25 @@ class JobStore:
             self._write(job_id, state)
             return state
 
+    def log(self, job_id: str, message: str) -> None:
+        """One timestamped line in the job's log.txt (the page shows it under "Log")."""
+        stamp = time.strftime("%H:%M:%S")
+        try:
+            with (self.dir(job_id) / "log.txt").open("a", encoding="utf-8") as fh:
+                fh.write(f"[{stamp}] {message}\n")
+        except (OSError, SawtakError):
+            pass  # logging must never break a job
+
+    def read_log(self, job_id: str, tail: int = 300) -> str:
+        try:
+            text = (self.dir(job_id) / "log.txt").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+        lines = text.splitlines()
+        cut = len(lines) - tail
+        head = f"... ({cut} earlier lines hidden)\n" if cut > 0 else ""
+        return head + "\n".join(lines[-tail:])
+
     def delete(self, job_id: str) -> None:
         import shutil
 

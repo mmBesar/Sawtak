@@ -56,10 +56,11 @@ const T = {
     del_confirm_sz: "حذف المهمة وكل ملفاتها؟", no_media: "الملف الأصلي محذوف؛ التدقيق والتحرير يعملان بدون فيديو.", trimmed: "تم الحذف",
     glossary: "المصطلحات الإنجليزية", gloss_hint: "سطر لكل مصطلح: العربي كما يُنطق = الإنجليزي الصحيح. يُرسَل للمترجم فقط ما يظهر في الجزء الذي يترجمه.",
     translate: "ترجم إلى الإنجليزية", retranslate: "أعد الترجمة", download_en: "تنزيل SRT إنجليزي", desc_label: "وصف قصير للفيديو (يساعد المترجم)", desc_ph: "مثال: مراجعة نظام فيدورا ٤٤ وركستيشن على Orange Pi",
-    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
+    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 (المعالج فقط، بدون كرت الرسوميات) و -np 1 (طلب واحد، ذاكرة أقل).", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
     s2_title: "٢ · الترجمة الإنجليزية", drop2_title: "اسحب ملف SRT عربي هنا", drop2_sub: "أو اضغط للاختيار · أو استخدم ترجمة من المرحلة ١ أدناه", s3_title: "٣ · الدبلجة بصوتك",
     s3_note: "هذه المرحلة قيد العمل: ستأخذ نصاً إنجليزياً (أو SRT) وعينة من صوتك وتنتج ملفاً صوتياً بصوتك. سنبنيها بعد أن تثبت المرحلتان الأولى والثانية.",
     no_ar: "لا توجد ترجمات عربية بعد: ارفع ملف SRT عربياً أو أنهِ المرحلة ١ أولاً", src_srt: "ملف SRT مرفوع", src_asr: "من المرحلة ١",
+    log: "السجل", log_empty: "السجل فارغ بعد",
     threads: "عدد أنوية المعالج", threads_hint: "الأنوية الأربعة الصغيرة أبطأ؛ جرّب 8 ثم 12 وقارن الوقت.", max_chars: "أقصى طول للترجمة (حرف)", max_hint: "الأطول يُقسَّم تلقائياً للقراءة المريحة.", about: "تقريباً", cores_all: "كل الأنوية",
   },
   en: {
@@ -96,10 +97,11 @@ const T = {
     del_confirm_sz: "Delete this job and all its files?", no_media: "The original file was removed; the audit and editing work without video.", trimmed: "Removed",
     glossary: "English terms", gloss_hint: "One per line: Arabic as spoken = the right English term. Only the terms that appear in the part being translated are sent to the model.",
     translate: "Translate to English", retranslate: "Translate again", download_en: "Download English SRT", desc_label: "A short description of the video (helps the translator)", desc_ph: "e.g. Review of Fedora 44 Workstation on the Orange Pi",
-    en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
+    en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 (CPU only, no GPU) and -np 1 (one request, less RAM).", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
     s2_title: "2 · English subtitles", drop2_title: "Drop an Arabic SRT file here", drop2_sub: "or click to choose · or use a stage 1 result below", s3_title: "3 · Dub in your voice",
     s3_note: "This stage is being worked on: it will take English text (or an SRT) and a sample of your voice and produce audio in your voice. We build it once stages 1 and 2 are proven.",
     no_ar: "No Arabic subtitles yet: upload an Arabic SRT file or finish stage 1 first", src_srt: "Uploaded SRT", src_asr: "From stage 1",
+    log: "Log", log_empty: "The log is empty so far",
     threads: "CPU cores to use", threads_hint: "The 4 small cores are slower: try 8, then 12, and compare the time.", max_chars: "Longest subtitle (characters)", max_hint: "Longer ones are split automatically for easy reading.", about: "about", cores_all: "all cores",
   },
 };
@@ -152,12 +154,13 @@ function applyLang() {
 }
 
 // ---------------------------------------------------------------- drawers and sheets (all animated)
-const drawers = { settings: $("#drawer-settings"), terms: $("#drawer-terms"), gloss: $("#drawer-gloss"), files: $("#drawer-files") };
+const drawers = { settings: $("#drawer-settings"), terms: $("#drawer-terms"), gloss: $("#drawer-gloss"), log: $("#drawer-log"), files: $("#drawer-files") };
 function openDrawer(name) {
   Object.entries(drawers).forEach(([k, d]) => { const on = k === name; d.classList.toggle("open", on); d.setAttribute("aria-hidden", String(!on)); });
   $("#scrim").classList.add("open");
 }
 function closeDrawers() {
+  clearInterval(logTimer); logJob = null;
   Object.values(drawers).forEach((d) => { d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); });
   $("#scrim").classList.remove("open");
 }
@@ -176,6 +179,21 @@ $("#terms-save").onclick = async () => {
   try { await api("/api/terms", { method: "PUT", body: $("#terms-text").value }); const ok = $("#terms-ok"); ok.hidden = false; setTimeout(() => (ok.hidden = true), 1800); }
   catch (e) { toast(tr("failed") + ": " + e.message); }
 };
+
+// ---------------------------------------------------------------- live log of a job (what is going on, for testing)
+let logTimer = null, logJob = null;
+async function refreshLog() {
+  if (!logJob) return;
+  try {
+    const r = await fetch(`/api/jobs/${logJob.id}/log?tail=400`); const text = await r.text();
+    const box = $("#log-text"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
+    box.textContent = text || tr("log_empty"); if (atEnd) box.scrollTop = box.scrollHeight;
+  } catch { /* server restarting */ }
+}
+function openLog(j) {
+  logJob = j; $("#log-title").textContent = tr("log") + " · " + j.name; openDrawer("log");
+  refreshLog(); clearInterval(logTimer); logTimer = setInterval(refreshLog, 2000);
+}
 
 function renderSettings() {
   const body = $("#settings-body"); body.replaceChildren();
@@ -208,7 +226,11 @@ function renderSettings() {
     const f4 = el("div", { class: "field" }, el("label", {}, tr("llm_bin")),
       el("input", { type: "text", class: "num mono", dir: "ltr", placeholder: "/mnt/data/ai/llama/opi6-debian13-new/bin/llama-server", value: info.settings.llm_bin || "",
         onchange: async (e) => { try { await putSettings({ llm_bin: e.target.value.trim() }); toast(tr("saved")); } catch { toast(tr("failed")); } } }));
-    body.append(f1, f2, f4, f3);
+    const f5 = el("div", { class: "field" }, el("label", {}, tr("llm_args")),
+      el("input", { type: "text", class: "num mono", dir: "ltr", value: info.settings.llm_args ?? "",
+        onchange: async (e) => { try { await putSettings({ llm_args: e.target.value.trim() }); toast(tr("saved")); } catch { toast(tr("failed")); } } }),
+      el("div", { class: "hint" }, tr("llm_args_hint")));
+    body.append(f1, f2, f4, f5, f3);
   }
   renderModelSettings(body);
   if (info && info.engines) {
@@ -403,7 +425,8 @@ function jobCard(j) {
     btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt` }, tr("download")));
     if (j.took) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(j.took)}`));
   }
-  btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => removeJob(j.id) }, tr("del")));
+  btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => openLog(j) }, tr("log")),
+    el("button", { class: "btn ghost", onclick: () => removeJob(j.id) }, tr("del")));
   card.append(btns);
   return card;
 }
@@ -446,7 +469,8 @@ function jobCard2(j) {
       } catch (e) { toast(e.message); }
     } }, tr(en.status === "done" ? "retranslate" : "translate")));
   if (en.status === "done") btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")));
-  btns.append(el("div", { class: "spacer" }), el("a", { class: "btn ghost", href: `/api/jobs/${j.id}/srt` }, tr("download")));
+  btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => openLog(j) }, tr("log")),
+    el("a", { class: "btn ghost", href: `/api/jobs/${j.id}/srt` }, tr("download")));
   card.append(btns);
   return card;
 }

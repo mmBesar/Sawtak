@@ -145,8 +145,12 @@ class LlmClient:
 class LlamaServer:
     """Start `llama-server` with one model on a free local port; stop it when done."""
 
-    def __init__(self, binary: Path, model: Path, threads: int, log: Path, ctx: int = 4096):
+    def __init__(
+        self, binary: Path, model: Path, threads: int, log: Path, ctx: int = 4096,
+        extra: list[str] | None = None,
+    ):  # fmt: skip
         self.binary, self.model, self.threads, self.ctx, self.log = binary, model, threads, ctx, log
+        self.extra = extra if extra is not None else ["-ngl", "0", "-np", "1"]
         self.proc: subprocess.Popen | None = None
         self.url = ""
 
@@ -157,6 +161,7 @@ class LlamaServer:
         cmd = [
             str(self.binary), "-m", str(self.model), "-c", str(self.ctx),
             "-t", str(self.threads), "--host", "127.0.0.1", "--port", str(port),
+            *self.extra,
         ]  # fmt: skip
         self._log = self.log.open("ab")
         self._log.write(("\n$ " + " ".join(cmd) + "\n").encode())
@@ -183,6 +188,22 @@ class LlamaServer:
                 pass
             time.sleep(1)
         raise SawtakError("llama-server did not become ready in 10 minutes")
+
+    def crashed(self) -> str:
+        """ "" while the server is alive; otherwise how it ended, with its own last messages."""
+        if self.proc is None:
+            return ""
+        try:
+            self.proc.wait(3)  # it may still be going down when the connection broke
+        except subprocess.TimeoutExpired:
+            return ""
+        self._log.flush()
+        tail = self.log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-8:]
+        code = self.proc.returncode
+        hint = " (killed: probably out of memory)" if code in (-9, 137) else ""
+        return f"llama-server stopped while translating, exit code {code}{hint}:\n" + "\n".join(
+            tail
+        )
 
     def __exit__(self, *exc) -> None:
         if self.proc and self.proc.poll() is None:
@@ -302,6 +323,16 @@ def translate_cues(
     return out, flagged
 
 
+def mem_available_mb() -> int:
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) // 1024
+    except (OSError, ValueError):
+        pass
+    return -1
+
+
 def source_srt(store: JobStore, job_id: str) -> Path:
     folder = store.dir(job_id)
     for name in ("ar.reviewed.srt", "ar.auto.srt"):
@@ -328,8 +359,19 @@ def run_translate(
             raise SawtakError("the Arabic subtitles are empty")
         desc = description if description is not None else store.get(job_id).get("description", "")
         glossary = parse_glossary(load_glossary(home))
+        store.log(
+            job_id,
+            f"--- translating {len(cues)} subtitles; free RAM {mem_available_mb()} MB; "
+            f"threads {settings.threads}; longest line {settings.max_chars}",
+        )
+
+        last = [started]
 
         def progress(done: int, total: int) -> None:
+            now = time.time()
+            store.log(job_id, f"translated {done}/{total} lines, last batch {now - last[0]:.1f}s, "
+                              f"free RAM {mem_available_mb()} MB")  # fmt: skip
+            last[0] = now
             left = (time.time() - started) / max(done, 1) * (total - done)
             store.update(job_id, en={**store.get(job_id)["en"], "pct": round(100 * done / total),
                                      "note": f"{done}/{total}", "eta": round(left)})  # fmt: skip
@@ -354,13 +396,32 @@ def run_translate(
             else:
                 binary = find_llama_server(roots)
             model = choose_llm(settings, roots)
+            store.log(job_id, f"llama-server: {binary}")
+            store.log(job_id, f"model: {model} ({model.stat().st_size / 2**30:.1f} GiB)")
+            store.log(job_id, f"options: {settings.llm_args or '(none)'}")
             store.update(job_id, en={**store.get(job_id)["en"], "note": "loading"})
-            with LlamaServer(Path(binary), model, settings.threads, folder / "log.txt") as server:
-                work(LlmClient(server.url), model.name)
+            with LlamaServer(
+                Path(binary), model, settings.threads, folder / "log.txt",
+                extra=settings.llm_args.split(),
+            ) as server:  # fmt: skip
+                client = LlmClient(server.url)
+
+                def guarded(prompt: str, _chat=client.chat, _server=server) -> str:
+                    try:
+                        return _chat(prompt)
+                    except SawtakError as exc:
+                        if why := _server.crashed():
+                            raise SawtakError(why) from exc
+                        raise
+
+                client.chat = guarded  # type: ignore[method-assign]
+                work(client, model.name)
+        store.log(job_id, f"done in {time.time() - started:.0f}s")
         store.update(job_id, en={**store.get(job_id)["en"], "status": "done", "pct": 100,
                                  "note": "", "eta": 0, "flagged": len(flagged_of(folder)),
                                  "seconds": round(time.time() - started)})  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - shown on the card, never kills the worker
+        store.log(job_id, f"FAILED: {exc}")
         store.update(
             job_id, en={**store.get(job_id).get("en", {}), "status": "error", "error": str(exc)}
         )

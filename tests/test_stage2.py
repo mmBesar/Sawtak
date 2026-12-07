@@ -211,3 +211,50 @@ def test_the_first_llama_server_that_really_starts_is_chosen(tmp_path):
     with pytest.raises(Exception, match="GLIBC_2.43") as err:
         translate.find_llama_server([tmp_path])
     assert str(bad) in str(err.value)
+
+
+def test_a_server_that_dies_mid_translation_reports_how_it_died(tmp_path):
+    fake = tmp_path / "llama-server"
+    fake.write_text(
+        "#!/bin/sh\n"
+        "python3 - \"$@\" <<'PY'\n"
+        "import sys, http.server\n"
+        "port = int(sys.argv[sys.argv.index('--port') + 1])\n"
+        "class H(http.server.BaseHTTPRequestHandler):\n"
+        "    def do_GET(self):\n"
+        "        self.send_response(200); self.send_header('Content-Length','2')\n"
+        "        self.end_headers(); self.wfile.write(b'ok')\n"
+        "    def do_POST(self):\n"
+        "        import os, sys\n"
+        "        print('ggml_vulkan: device lost', file=sys.stderr, flush=True)\n"
+        "        os._exit(139)\n"
+        "http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()\n"
+        "PY\n"
+    )
+    fake.chmod(0o755)
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"x")
+    store = JobStore(tmp_path / "home")
+    jid = store.create("t.srt")["id"]
+    (store.dir(jid) / "ar.auto.srt").write_text(AR, encoding="utf-8")
+    s = settings.Settings(llm_bin=str(fake), llm_model=str(model))
+    translate.run_translate(store, jid, s, [])
+    err = store.get(jid)["en"]["error"]
+    assert "exit code 139" in err and "device lost" in err
+
+
+def test_the_log_records_what_happened_and_is_served(tmp_path, fake_llm):
+    url, _, _ = fake_llm
+    home = tmp_path / "home"
+    settings.save(home, {"llm_url": url})
+    httpd, base, app = start_in_thread(home, lambda: Engines(whisper_bin=Path("/bin/true")))
+    try:
+        jid = app.store.create("t.srt")["id"]
+        (app.store.dir(jid) / "ar.auto.srt").write_text(AR, encoding="utf-8")
+        translate.run_translate(app.store, jid, settings.load(home), [])
+        with urllib.request.urlopen(f"{base}/api/jobs/{jid}/log?tail=50", timeout=10) as r:
+            text = r.read().decode()
+        assert "translating 3 subtitles" in text and "translated 3/3 lines" in text
+        assert "free RAM" in text and "done in" in text
+    finally:
+        httpd.shutdown()
