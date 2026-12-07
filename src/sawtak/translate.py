@@ -68,6 +68,7 @@ def build_prompt(
     description: str = "",
     context: list[tuple[str, str]] | None = None,
     max_chars: int = 42,
+    ahead: list[str] | None = None,
 ) -> str:
     text = " ".join(c.text for c in batch)
     used = [f"{a} = {e}" for a, e in glossary if a in text]
@@ -77,8 +78,14 @@ def build_prompt(
         "Rules:",
         "- Output exactly one line per input line, in the form `N: English text`, "
         "using the same numbers. No notes, no extra lines.",
-        "- Never merge, drop or reorder lines. If a sentence continues on the next line, "
-        "translate each line so it reads as a continuation.",
+        "- Never merge, drop or reorder lines. Each line must carry the meaning of its own "
+        "Arabic line, but a sentence often runs over several lines: read the lines before and "
+        "after, keep the same subject across them, and write each line as a natural part of "
+        "the whole sentence.",
+        "- Subtitle style: a line that continues the previous sentence starts with a lowercase "
+        "letter and the previous line has no full stop; a new sentence starts with a capital.",
+        "- Command and program names keep their real spelling (cp, mv, rm, uutils, systemd), "
+        "not capitals.",
         "- Technical terms are spoken in Arabic letters (for example أر بي إم is RPM). "
         "Write the real English term or product name with its correct spelling and capitals.",
         f"- Keep each line short, about {max_chars} characters or fewer when possible.",
@@ -92,6 +99,10 @@ def build_prompt(
         parts.append(
             "\nPrevious lines, for context only (do not translate again):\n"
             + "\n".join(f"{ar}  ->  {en}" for ar, en in context)
+        )
+    if ahead:
+        parts.append(
+            "\nLines that come next, for context only (do not translate):\n" + "\n".join(ahead)
         )
     parts.append(
         "\nTranslate these lines:\n"
@@ -288,6 +299,7 @@ def translate_cues(
     description: str = "",
     batch_size: int = 10,
     context_lines: int = 3,
+    look_ahead: int = 2,
     max_chars: int = 42,
     progress: Callable[[int, int], None] | None = None,
 ) -> tuple[list[srt.Cue], list[int]]:
@@ -300,9 +312,10 @@ def translate_cues(
         numbers = [i + 1 for i in idx]
         recent = range(max(0, start - context_lines), start)
         context = [(cues[i].text, english[i + 1]) for i in recent if (i + 1) in english]
-        got = parse_reply(
-            chat(build_prompt(batch, numbers, glossary, description, context, max_chars)), numbers
-        )
+        end = idx[-1] + 1
+        ahead = [c.text for c in cues[end : end + look_ahead]]
+        prompt = build_prompt(batch, numbers, glossary, description, context, max_chars, ahead)
+        got = parse_reply(chat(prompt), numbers)
         for n, c in zip(
             numbers, batch, strict=True
         ):  # whatever is missing: ask again, one line alone

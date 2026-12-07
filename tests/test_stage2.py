@@ -271,3 +271,14 @@ def test_llama_server_is_cpu_only_unless_you_pick_a_device(tmp_path):
         tmp_path / "x", tmp_path / "m", 2, tmp_path / "l", extra=["-dev", "Vulkan0"]
     )
     assert c.extra == ["-dev", "Vulkan0"]
+
+
+def test_the_next_lines_are_sent_as_context_and_style_rules_are_in_the_prompt(fake_llm):
+    url, seen, _ = fake_llm
+    translate.translate_cues(srt.parse(AR), translate.LlmClient(url).chat, [], batch_size=1)
+    assert (
+        "Lines that come next" in seen[0]
+        and "وشوف أر بي إم" in seen[0].split("Lines that come next")[1]
+    )
+    assert "Lines that come next" not in seen[2]  # the last line has nothing after it
+    assert "lowercase" in seen[0] and "cp, mv, rm" in seen[0]
