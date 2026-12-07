@@ -417,10 +417,11 @@ def run_translate(
         elif settings.llm_url:
             work(LlmClient(settings.llm_url), settings.llm_url)
         else:
-            if settings.llm_bin:
-                binary = Path(settings.llm_bin)
+            chosen = settings.llm_bin or os.environ.get("SAWTAK_LLAMA_SERVER", "")
+            if chosen:
+                binary = Path(chosen)
                 if not binary.is_file():
-                    raise SawtakError(f"llama-server not found at {settings.llm_bin}")
+                    raise SawtakError(f"llama-server not found at {chosen}")
             else:
                 binary = find_llama_server(roots)
             model = choose_llm(settings, roots)

@@ -154,6 +154,27 @@ How the quality is built: your **English terms glossary** (button *English terms
 
 The model is the one you chose in Settings → Models (any GGUF: Gemma, Qwen...), run with `llama-server` that Sawtak starts and stops by itself, or an already-running OpenAI-compatible server (Settings → address). Output: `en.auto.srt` in the job, downloadable from the card. *Status: written and tested with a fake model; not yet measured against your reference translation.*
 
+## The portable folder (recommended)
+
+One folder holds everything the app needs, and one config file (`sawtak.toml`) says where your models and your personal data are. Move the folder, change two paths, reinstall the system: nothing else to fix.
+
+```
+Sawtak-portable/
+  sawtak         the launcher
+  sawtak.toml    the config (paths to models and data, port)
+  app/           the program
+  engines/       copies of whisper-cli and llama-server that start on THIS machine
+  data/          your personal data: jobs, subtitles, settings, dictionary, voice samples
+```
+
+```bash
+python3 -m sawtak setup /mnt/data/ai/Sawtak-portable --search /mnt/data/ai     # once
+/mnt/data/ai/Sawtak-portable/sawtak start       # also: stop, restart, status
+/mnt/data/ai/Sawtak-portable/sawtak service install --enable   # start at every boot
+```
+
+`setup` tries every `whisper-cli` and `llama-server` it finds and copies only the ones that really start (a build made for a newer system is skipped and the reason is shown). Models are never copied, only their folders are recorded. `--import-data DIR` brings an older data folder along. Personal data never goes into git.
+
 ## Comparing speech engines on your own audio
 
 Leaderboards do not know your voice, your accent or your Linux vocabulary. `asr-bench`

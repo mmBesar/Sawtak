@@ -47,3 +47,9 @@ tts-test/
 *.webm
 *.srt
 .env
+
+# Portable folder pieces (when the folder sits inside a checkout)
+engines/
+run/
+app/
+sawtak.toml

@@ -30,9 +30,11 @@ from . import (
     manifest,
     modelscan,
     netguard,
+    portable,
     server,
     transcribe,
 )
+from . import config as config_mod
 from . import settings as settings_mod
 from .backends import Backend, HFBackend
 from .errors import SawtakError
@@ -264,7 +266,9 @@ def _engines_getter(args: argparse.Namespace):
             cache.append(
                 transcribe.Engines.find(
                     search,
-                    whisper_bin=Path(args.whisper_bin) if args.whisper_bin else None,
+                    whisper_bin=Path(args.whisper_bin or os.environ.get("SAWTAK_WHISPER_CLI", ""))
+                    if (args.whisper_bin or os.environ.get("SAWTAK_WHISPER_CLI"))
+                    else None,
                     whisper_model=Path(args.whisper_model) if args.whisper_model else None,
                     vad_model=Path(args.vad_model) if args.vad_model else None,
                     threads=args.threads or 8,
@@ -358,9 +362,64 @@ def cmd_translate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _need_config(args: argparse.Namespace) -> config_mod.Config:
+    cfg = getattr(args, "_cfg", None)
+    if cfg is None:
+        raise SawtakError(
+            "no sawtak.toml found. Create the portable folder first: sawtak setup FOLDER"
+        )
+    return cfg
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    search = [Path(s) for s in args.search] + [
+        Path(s) for s in os.environ.get("SAWTAK_SEARCH", "").split(os.pathsep) if s
+    ]
+    cfg = portable.setup(
+        Path(args.root), search, [Path(m) for m in args.models] or None,
+        Path(args.data) if args.data else None, args.whisper, args.llama,
+        args.with_vulkan, Path(args.import_data) if args.import_data else None, args.force,
+    )  # fmt: skip
+    print(f"\nDone. Start it with:  {cfg.root}/sawtak start     (stop: ./sawtak stop)")
+    return 0
+
+
+def cmd_start(args: argparse.Namespace) -> int:
+    portable.start(_need_config(args))
+    return 0
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    portable.stop(_need_config(args))
+    return 0
+
+
+def cmd_restart(args: argparse.Namespace) -> int:
+    cfg = _need_config(args)
+    portable.stop(cfg)
+    portable.start(cfg)
+    return 0
+
+
+def cmd_app_status(args: argparse.Namespace) -> int:
+    portable.status(_need_config(args))
+    return 0
+
+
+def cmd_service(args: argparse.Namespace) -> int:
+    if args.action == "install":
+        portable.service_install(_need_config(args), args.enable)
+    else:
+        portable.service_uninstall()
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     home = Path(args.home) if args.home else default_home()
-    server.serve(home, _engines_getter(args), args.host, args.port)
+    cfg = getattr(args, "_cfg", None)
+    host = args.host or (cfg.host if cfg else "0.0.0.0")
+    port = args.port or (cfg.port if cfg else 8080)
+    server.serve(home, _engines_getter(args), host, port)
     return 0
 
 
@@ -406,6 +465,7 @@ def _engine_options(sp: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="sawtak", description="Arabic video -> English dub, locally.")
     p.add_argument("--version", action="version", version=f"sawtak {__version__}")
+    p.add_argument("--config", help="the sawtak.toml to use (default: found automatically)")
     p.add_argument(
         "--models-dir",
         help="model store folder (default: $SAWTAK_MODELS or ~/.local/share/sawtak/models)",
@@ -472,10 +532,37 @@ def build_parser() -> argparse.ArgumentParser:
     tr.set_defaults(func=cmd_translate, network=False)
 
     sv = sub.add_parser("serve", help="the web page (upload, live progress, audit editor)")
-    sv.add_argument("--host", default="0.0.0.0", help="address to listen on (default 0.0.0.0)")
-    sv.add_argument("--port", type=int, default=8080)
+    sv.add_argument("--host", help="address to listen on (default: sawtak.toml, else 0.0.0.0)")
+    sv.add_argument("--port", type=int, help="port (default: sawtak.toml, else 8080)")
     _engine_options(sv)
     sv.set_defaults(func=cmd_serve, network=False)
+
+    su = sub.add_parser("setup", help="build the portable folder: config, engines, app, launcher")
+    su.add_argument(
+        "root", help="the folder to create or update, e.g. /mnt/data/ai/Sawtak-portable"
+    )
+    su.add_argument(
+        "--search", action="append", default=[], help="where to look for engines/models"
+    )
+    su.add_argument("--models", action="append", default=[], help="a models folder (repeatable)")
+    su.add_argument("--data", help="your personal data folder (default: ROOT/data)")
+    su.add_argument("--whisper", default="", help="path of whisper-cli (default: find one)")
+    su.add_argument("--llama", default="", help="path of llama-server (default: find one)")
+    su.add_argument("--with-vulkan", action="store_true", help="also copy the Vulkan GPU libraries")
+    su.add_argument("--import-data", help="copy an existing Sawtak data folder (jobs, settings)")
+    su.add_argument("--force", action="store_true", help="rewrite sawtak.toml")
+    su.set_defaults(func=cmd_setup, network=False)
+    for name, fn, text in (
+        ("start", cmd_start, "start Sawtak in the background"),
+        ("stop", cmd_stop, "stop it"),
+        ("restart", cmd_restart, "stop and start"),
+        ("status", cmd_app_status, "is it running, where, and are the engines and models in place"),
+    ):
+        sub.add_parser(name, help=text).set_defaults(func=fn, network=False)
+    sv2 = sub.add_parser("service", help="start Sawtak at boot (systemd, no root needed)")
+    sv2.add_argument("action", choices=["install", "uninstall"])
+    sv2.add_argument("--enable", action="store_true", help="also enable and start it now")
+    sv2.set_defaults(func=cmd_service, network=False)
 
     m = sub.add_parser("models", help="manage the model store").add_subparsers(
         dest="action", required=True
@@ -525,6 +612,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        cfg_path = None if args.command == "setup" else config_mod.find(args.config)
+        args._cfg = config_mod.load(cfg_path) if cfg_path else None
+    except SawtakError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args._cfg:
+        config_mod.apply(args._cfg)
     if not args.network:  # only plan/fetch may ever use the network
         netguard.lock_network()
     try:
