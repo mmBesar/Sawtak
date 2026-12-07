@@ -94,6 +94,17 @@ def main() -> int:
         "--text", action="append", help="a COMPLETE English sentence to speak (repeatable)"
     )
     ap.add_argument("--groups", type=int, default=3, help="how many chunks of --say to speak")
+    ap.add_argument(
+        "--batch",
+        action="store_true",
+        help="speak ALL sentences in one go (reference prepared once): usually much faster",
+    )
+    ap.add_argument(
+        "--max-new-tokens",
+        type=int,
+        default=600,
+        help="stop a sentence after this many audio steps (12 per second); a safety cap",
+    )
     ap.add_argument("--out", default="tts-out")
     args = ap.parse_args()
 
@@ -133,19 +144,39 @@ def main() -> int:
         sentences = args.text
     else:
         sentences = spoken_chunks(Path(args.say), args.groups) if args.say else SENTENCES
-    for i, text in enumerate(sentences, 1):
-        print(f"line {i} says: {text}")
+    ref_kw = {"x_vector_only_mode": True} if args.no_ref_text else {"ref_text": ref_text}
+    cap = {"max_new_tokens": args.max_new_tokens}
+    if args.batch:
         t = time.time()
-        kwargs = {"x_vector_only_mode": True} if args.no_ref_text else {"ref_text": ref_text}
+        prompt = model.create_voice_clone_prompt(ref_audio=ref, **ref_kw)
+        print(f"reference prepared once in {time.time() - t:.1f}s")
+        for i, text in enumerate(sentences, 1):
+            print(f"line {i} says: {text}")
+        t = time.time()
         wavs, sr = model.generate_voice_clone(
-            text=text, language="English", ref_audio=ref, **kwargs
+            text=sentences, language="English", voice_clone_prompt=prompt, **cap
         )
-        took, secs = time.time() - t, len(wavs[0]) / sr
-        sf.write(out / f"line{i}.wav", wavs[0], sr)
+        took, secs = time.time() - t, sum(len(w) for w in wavs) / sr
+        for i, w in enumerate(wavs, 1):
+            sf.write(out / f"line{i}.wav", w, sr)
+            print(f"line {i}: {len(w) / sr:.1f}s of speech")
         print(
-            f"line {i}: {secs:.1f}s of speech in {took:.1f}s  -> real-time factor {took / secs:.2f}"
-            f"  (below 1.0 = faster than real time)"
+            f"ALL {len(wavs)} lines: {secs:.1f}s of speech in {took:.1f}s -> real-time factor "
+            f"{took / secs:.2f}  (below 1.0 = faster than real time)"
         )
+    else:
+        for i, text in enumerate(sentences, 1):
+            print(f"line {i} says: {text}")
+            t = time.time()
+            wavs, sr = model.generate_voice_clone(
+                text=text, language="English", ref_audio=ref, **ref_kw, **cap
+            )
+            took, secs = time.time() - t, len(wavs[0]) / sr
+            sf.write(out / f"line{i}.wav", wavs[0], sr)
+            print(
+                f"line {i}: {secs:.1f}s of speech in {took:.1f}s -> real-time factor "
+                f"{took / secs:.2f}  (below 1.0 = faster than real time)"
+            )
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     print(
         f"peak RAM used by this test: {peak:.0f} MB\nListen to: {out}/line1.wav line2.wav line3.wav"
