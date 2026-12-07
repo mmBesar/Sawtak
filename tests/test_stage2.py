@@ -154,3 +154,14 @@ def test_web_upload_srt_then_translate_then_download(tmp_path, fake_llm):
             call("/api/jobs?name=bad.srt", b"not subtitles", "POST")
     finally:
         httpd.shutdown()
+
+
+def test_a_server_that_dies_at_start_shows_its_own_message(tmp_path):
+    bad = tmp_path / "llama-server"
+    bad.write_text("#!/bin/sh\necho 'error: unknown argument: --nope' >&2\nexit 1\n")
+    bad.chmod(0o755)
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"x")
+    with pytest.raises(Exception, match="unknown argument"):
+        with translate.LlamaServer(bad, model, 2, tmp_path / "log.txt"):
+            pass

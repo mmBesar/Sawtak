@@ -164,7 +164,11 @@ class LlamaServer:
         deadline = time.time() + 600  # loading a big model from a slow disk can take minutes
         while time.time() < deadline:
             if self.proc.poll() is not None:
-                raise SawtakError(f"llama-server stopped at start (see {self.log.name})")
+                self._log.flush()
+                tail = (
+                    self.log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-8:]
+                )
+                raise SawtakError("llama-server stopped at start:\n" + "\n".join(tail))
             try:
                 with urllib.request.urlopen(self.url + "/health", timeout=2) as r:  # noqa: S310
                     if r.status == 200:
