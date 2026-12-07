@@ -56,7 +56,7 @@ const T = {
     del_confirm_sz: "حذف المهمة وكل ملفاتها؟", no_media: "الملف الأصلي محذوف؛ التدقيق والتحرير يعملان بدون فيديو.", trimmed: "تم الحذف",
     glossary: "المصطلحات الإنجليزية", gloss_hint: "سطر لكل مصطلح: العربي كما يُنطق = الإنجليزي الصحيح. يُرسَل للمترجم فقط ما يظهر في الجزء الذي يترجمه.",
     translate: "ترجم إلى الإنجليزية", retranslate: "أعد الترجمة", download_en: "تنزيل SRT إنجليزي", desc_label: "وصف قصير للفيديو (يساعد المترجم)", desc_ph: "مثال: مراجعة نظام فيدورا ٤٤ وركستيشن على Orange Pi",
-    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
+    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
     s2_title: "٢ · الترجمة الإنجليزية", drop2_title: "اسحب ملف SRT عربي هنا", drop2_sub: "أو اضغط للاختيار · أو استخدم ترجمة من المرحلة ١ أدناه", s3_title: "٣ · الدبلجة بصوتك",
     s3_note: "هذه المرحلة قيد العمل: ستأخذ نصاً إنجليزياً (أو SRT) وعينة من صوتك وتنتج ملفاً صوتياً بصوتك. سنبنيها بعد أن تثبت المرحلتان الأولى والثانية.",
     no_ar: "لا توجد ترجمات عربية بعد: ارفع ملف SRT عربياً أو أنهِ المرحلة ١ أولاً", src_srt: "ملف SRT مرفوع", src_asr: "من المرحلة ١",
@@ -96,7 +96,7 @@ const T = {
     del_confirm_sz: "Delete this job and all its files?", no_media: "The original file was removed; the audit and editing work without video.", trimmed: "Removed",
     glossary: "English terms", gloss_hint: "One per line: Arabic as spoken = the right English term. Only the terms that appear in the part being translated are sent to the model.",
     translate: "Translate to English", retranslate: "Translate again", download_en: "Download English SRT", desc_label: "A short description of the video (helps the translator)", desc_ph: "e.g. Review of Fedora 44 Workstation on the Orange Pi",
-    en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
+    en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
     s2_title: "2 · English subtitles", drop2_title: "Drop an Arabic SRT file here", drop2_sub: "or click to choose · or use a stage 1 result below", s3_title: "3 · Dub in your voice",
     s3_note: "This stage is being worked on: it will take English text (or an SRT) and a sample of your voice and produce audio in your voice. We build it once stages 1 and 2 are proven.",
     no_ar: "No Arabic subtitles yet: upload an Arabic SRT file or finish stage 1 first", src_srt: "Uploaded SRT", src_asr: "From stage 1",
@@ -205,7 +205,10 @@ function renderSettings() {
       el("input", { type: "text", class: "num mono", dir: "ltr", placeholder: "http://127.0.0.1:8081", value: info.settings.llm_url || "",
         onchange: async (e) => { try { await putSettings({ llm_url: e.target.value.trim() }); toast(tr("saved")); } catch { toast(tr("failed")); } } }),
       el("div", { class: "hint" }, tr("llm_url_hint")));
-    body.append(f1, f2, f3);
+    const f4 = el("div", { class: "field" }, el("label", {}, tr("llm_bin")),
+      el("input", { type: "text", class: "num mono", dir: "ltr", placeholder: "/mnt/data/ai/llama/opi6-debian13-new/bin/llama-server", value: info.settings.llm_bin || "",
+        onchange: async (e) => { try { await putSettings({ llm_bin: e.target.value.trim() }); toast(tr("saved")); } catch { toast(tr("failed")); } } }));
+    body.append(f1, f2, f4, f3);
   }
   renderModelSettings(body);
   if (info && info.engines) {

@@ -17,6 +17,7 @@ stops it afterwards, so it does not eat RAM while you do other things.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import socket
@@ -159,7 +160,13 @@ class LlamaServer:
         ]  # fmt: skip
         self._log = self.log.open("ab")
         self._log.write(("\n$ " + " ".join(cmd) + "\n").encode())
-        self.proc = subprocess.Popen(cmd, stdout=self._log, stderr=subprocess.STDOUT)  # noqa: S603
+        # llama.cpp builds keep their libraries (libllama.so, libggml*.so) next to the program;
+        # make sure the program can always find them, wherever it is started from.
+        here = str(Path(self.binary).resolve().parent)
+        env = {**os.environ, "LD_LIBRARY_PATH": here + ":" + os.environ.get("LD_LIBRARY_PATH", "")}
+        self.proc = subprocess.Popen(  # noqa: S603
+            cmd, stdout=self._log, stderr=subprocess.STDOUT, env=env, cwd=here
+        )
         self.url = f"http://127.0.0.1:{port}"
         deadline = time.time() + 600  # loading a big model from a slow disk can take minutes
         while time.time() < deadline:
@@ -293,7 +300,9 @@ def run_translate(
         elif settings.llm_url:
             work(LlmClient(settings.llm_url), settings.llm_url)
         else:
-            binary = find_binary(["llama-server"], roots)
+            binary = settings.llm_bin if settings.llm_bin else find_binary(["llama-server"], roots)
+            if settings.llm_bin and not Path(settings.llm_bin).is_file():
+                raise SawtakError(f"llama-server not found at {settings.llm_bin}")
             if not binary:
                 raise SawtakError(
                     "llama-server not found (use --search DIR, or set an LLM address)"

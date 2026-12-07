@@ -165,3 +165,18 @@ def test_a_server_that_dies_at_start_shows_its_own_message(tmp_path):
     with pytest.raises(Exception, match="unknown argument"):
         with translate.LlamaServer(bad, model, 2, tmp_path / "log.txt"):
             pass
+
+
+def test_llama_server_is_started_with_its_own_folder_on_the_library_path(tmp_path):
+    fake = tmp_path / "llama-server"
+    fake.write_text(
+        "#!/bin/sh\n"
+        'echo "LD=$LD_LIBRARY_PATH" >&2\n'
+        'case "$LD_LIBRARY_PATH" in "' + str(tmp_path) + '":*) exit 1;; esac\nexit 2\n'
+    )
+    fake.chmod(0o755)
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"x")
+    with pytest.raises(Exception, match="LD=" + str(tmp_path)):
+        with translate.LlamaServer(fake, model, 2, tmp_path / "log.txt"):
+            pass
