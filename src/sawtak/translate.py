@@ -260,10 +260,12 @@ def find_llama_server(roots: list[Path], max_depth: int = 6) -> Path:
     candidates: list[Path] = []
     if on_path := shutil.which("llama-server"):
         candidates.append(Path(on_path))
-    for folder, files in _walk(roots, max_depth):
-        path = folder / "llama-server"
-        if "llama-server" in files and os.access(path, os.X_OK) and path not in candidates:
-            candidates.append(path)
+    found = sorted(
+        folder / "llama-server"
+        for folder, files in _walk(roots, max_depth)
+        if "llama-server" in files and os.access(folder / "llama-server", os.X_OK)
+    )
+    candidates += [p for p in found if p not in candidates]
     failures = []
     for path in candidates:
         if not runs_on_this_machine(path):

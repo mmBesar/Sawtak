@@ -208,3 +208,16 @@ Tests never touch the internet (a fake download backend is used).
 ## Licence
 
 [AGPL-3.0-or-later](LICENSE). Models downloaded by Sawtak keep their own licences.
+
+
+### Putting the models inside the folder
+
+`sawtak setup` can keep your own copy of every model inside `models/` (hard-linked on the same
+disk, so no second 6 GB copy):
+
+```bash
+./sawtak setup /mnt/data/ai/Sawtak-portable --search /mnt/data/ai \
+  --model /mnt/data/ai/whisper/models/ggml-large-v3-turbo.bin \
+  --model /mnt/data/ai/llama/models/gemma-4-E4B-it-Q6_K.gguf \
+  --model /mnt/data/ai/models/tts/Qwen3-TTS-12Hz-0.6B-Base
+```

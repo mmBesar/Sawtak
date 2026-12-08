@@ -53,7 +53,7 @@ def test_setup_copies_engines_that_work_and_writes_a_config(tmp_path, machine):
     assert (
         cfg.llama == llama / "llama-server" and cfg.whisper == root / "engines/whisper/whisper-cli"
     )
-    assert cfg.models == [models.resolve()] and cfg.data == root / "data"
+    assert cfg.models == [root / "models", models.resolve()] and cfg.data == root / "data"
     assert (root / "data").is_dir()
 
 
@@ -144,3 +144,27 @@ def test_commands_need_a_config(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(config, "find", lambda explicit=None: None)
     assert cli.main(["status"]) == 1
     assert "sawtak setup" in capsys.readouterr().err
+
+
+def test_models_are_put_inside_the_folder_without_a_second_copy(tmp_path, machine):
+    ai, _ = machine
+    gguf = tmp_path / "src" / "tiny-Q4_K_M.gguf"
+    gguf.parent.mkdir()
+    # a minimal GGUF header: magic, version 3, 0 tensors, 1 key (general.architecture = llama)
+    import struct
+
+    key, val = b"general.architecture", b"llama"
+    gguf.write_bytes(
+        b"GGUF" + struct.pack("<IQQ", 3, 0, 1) + struct.pack("<Q", len(key)) + key
+        + struct.pack("<IQ", 8, len(val)) + val + b"\0" * 64
+    )  # fmt: skip
+    voice = tmp_path / "src" / "voice-model"
+    voice.mkdir()
+    (voice / "model.safetensors").write_bytes(b"w" * 1000)
+    root = tmp_path / "S"
+    cfg = portable.setup(root, [ai], model_files=[gguf, voice], say=lambda _m: None)
+    assert (root / "models" / "llm" / gguf.name).stat().st_ino == gguf.stat().st_ino  # hard link
+    assert (root / "models" / "tts" / "voice-model" / "model.safetensors").is_file()
+    assert cfg.models == [root / "models"]
+    with pytest.raises(Exception, match="not a model"):
+        portable.adopt_model(tmp_path / "nothing.txt", root / "models")

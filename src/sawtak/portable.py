@@ -61,10 +61,13 @@ def find_working(
     for name in names:
         if on_path := shutil.which(name):
             candidates.append(Path(on_path))
-    for folder, files in _walk(roots, 6):
-        for name in names:
-            if name in files and os.access(folder / name, os.X_OK):
-                candidates.append(folder / name)
+    found = [
+        folder / name
+        for folder, files in _walk(roots, 6)
+        for name in names
+        if name in files and os.access(folder / name, os.X_OK)
+    ]
+    candidates += sorted(found)  # same order on every machine, whatever the disk returns first
     failures, seen = [], set()
     for path in candidates:
         if path in seen or not path.is_file() or not runs_on_this_machine(path):
@@ -114,6 +117,48 @@ def install_engine(binary: Path, target: Path, with_vulkan: bool = False) -> Pat
     return dest
 
 
+# ---- models: your own copy inside the folder ------------------------------------------------
+def adopt_model(source: Path, models_dir: Path, say: Callable[[str], None] = print) -> Path:
+    """Put one model (a file, or a folder like a voice model) into models/<kind>/.
+
+    On the same disk a hard link is used: instant, and no second copy of 6 GB. Across disks it
+    is a real copy. The original is never changed or removed.
+    """
+    source = Path(source).expanduser().resolve()
+    if source.is_dir():
+        kind = "tts"
+    else:
+        info = modelscan.classify(source)
+        if info is None:
+            raise SawtakError(f"{source.name}: not a model Sawtak can use (Whisper .bin or GGUF)")
+        kind = {"speech": "speech", "vad": "vad", "llm": "llm"}.get(info.role, "other")
+    target = models_dir / kind / source.name
+    if target.exists():
+        say(f"Model {kind}/{source.name}: already there")
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source.is_dir():
+        shutil.copytree(source, target, copy_function=_link_or_copy)
+    else:
+        _link_or_copy(str(source), str(target))
+    say(f"Model {kind}/{source.name}: added ({_size(target)})")
+    return target
+
+
+def _link_or_copy(src: str, dst: str) -> None:
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def _size(path: Path) -> str:
+    n = sum(
+        f.stat().st_size for f in ([path] if path.is_file() else path.rglob("*")) if f.is_file()
+    )
+    return f"{n / 2**30:.1f} GiB" if n >= 2**30 else f"{n / 2**20:.0f} MiB"
+
+
 # ---- setup -----------------------------------------------------------------------------------
 def setup(
     root: Path,
@@ -125,6 +170,7 @@ def setup(
     with_vulkan: bool = False,
     import_data: Path | None = None,
     force: bool = False,
+    model_files: list[Path] | None = None,
     say: Callable[[str], None] = print,
 ) -> config_mod.Config:
     root = Path(root).expanduser().resolve()
@@ -164,14 +210,21 @@ def setup(
             paths[key] = os.path.relpath(copy, root)
             say(f"Engine {key}: {found}  ->  {paths[key]}  (tested: starts)")
 
-    # 3. the models: only record where they are
+    # 3. the models: your own copies inside models/ (hard-linked when possible), plus any
+    #    folders you point at (those stay where they are)
+    (root / "models").mkdir(exist_ok=True)
+    for model in model_files or []:
+        adopt_model(model, root / "models", say)
     if models:
-        model_dirs = [Path(m).expanduser().resolve() for m in models]
+        extra = [Path(m).expanduser().resolve() for m in models]
+    elif model_files:
+        extra = []
     else:
         found_models = modelscan.scan(search) if search else []
-        model_dirs = sorted({Path(m.path).parent for m in found_models})
-        model_dirs = [d for d in model_dirs if not str(d).startswith(str(root))]
-    say(f"Models: {len(model_dirs)} folder(s) recorded (they stay where they are)")
+        extra = sorted({Path(m.path).parent for m in found_models})
+        extra = [d for d in extra if not str(d).startswith(str(root))]
+    model_dirs = ["models", *[str(d) for d in extra]]
+    say(f"Models: models/ inside the folder, plus {len(extra)} other folder(s)")
 
     # 4. your personal data
     if import_data and any(Path(import_data).expanduser().glob("*")) and not any(data.glob("*")):
@@ -185,7 +238,7 @@ def setup(
     else:
         rel_data = os.path.relpath(data, root) if str(data).startswith(str(root)) else str(data)
         cfg_path.write_text(
-            config_mod.render(rel_data, [str(m) for m in model_dirs],
+            config_mod.render(rel_data, model_dirs,
                               paths.get("whisper", ""), paths.get("llama", "")),
             encoding="utf-8",
         )  # fmt: skip

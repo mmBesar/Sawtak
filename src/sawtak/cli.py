@@ -379,6 +379,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         Path(args.root), search, [Path(m) for m in args.models] or None,
         Path(args.data) if args.data else None, args.whisper, args.llama,
         args.with_vulkan, Path(args.import_data) if args.import_data else None, args.force,
+        [Path(m) for m in args.model],
     )  # fmt: skip
     print(f"\nDone. Start it with:  {cfg.root}/sawtak start     (stop: ./sawtak stop)")
     return 0
@@ -544,7 +545,15 @@ def build_parser() -> argparse.ArgumentParser:
     su.add_argument(
         "--search", action="append", default=[], help="where to look for engines/models"
     )
-    su.add_argument("--models", action="append", default=[], help="a models folder (repeatable)")
+    su.add_argument(
+        "--models", action="append", default=[], help="a models folder to point at (repeatable)"
+    )
+    su.add_argument(
+        "--model",
+        action="append",
+        default=[],
+        help="a model file (or voice-model folder) to put INSIDE the folder (repeatable)",
+    )
     su.add_argument("--data", help="your personal data folder (default: ROOT/data)")
     su.add_argument("--whisper", default="", help="path of whisper-cli (default: find one)")
     su.add_argument("--llama", default="", help="path of llama-server (default: find one)")
