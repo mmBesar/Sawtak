@@ -49,6 +49,13 @@ def load_glossary(home: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def effective_glossary(home: Path) -> list[tuple[str, str]]:
+    """The built-in entries (new ones arrive with every update) overlaid by YOUR glossary file."""
+    pairs = dict(parse_glossary(GLOSSARY_DEFAULT.read_text(encoding="utf-8")))
+    pairs.update(dict(parse_glossary(load_glossary(home))))
+    return list(pairs.items())
+
+
 def parse_glossary(text: str) -> list[tuple[str, str]]:
     pairs = []
     for line in text.splitlines():
@@ -75,6 +82,14 @@ def build_prompt(
     parts = [
         "You translate subtitles for an Arabic (Egyptian dialect) Linux and technology "
         "YouTube channel into natural, concise English.",
+        "Topics of the channel: Linux distributions and the kernel, file systems, containers, "
+        "NAS and self-hosting, single-board computers (Orange Pi, Raspberry Pi, Radxa, RK3588), "
+        "mini PCs, networking, local AI and open-source software. Every Arabic word that has a "
+        "technical meaning gets its technical English sense, never its everyday one: for example "
+        "إهمال is deprecation (deprecated), not neglect; نواة is the kernel; وضع is a mode; "
+        "حزمة is a package; مستودع is a repository; أداء is performance; إصدار is a release or "
+        "version. Names of products, file systems and commands stay in Latin letters exactly "
+        "as written (Btrfs, EXT4, ZFS, systemd, DNF).",
         "Rules:",
         "- Output exactly one line per input line, in the form `N: English text`, "
         "using the same numbers. No notes, no extra lines.",
@@ -452,7 +467,7 @@ def run_translate(
         if not cues:
             raise SawtakError("the Arabic subtitles are empty")
         desc = description if description is not None else store.get(job_id).get("description", "")
-        glossary = parse_glossary(load_glossary(home))
+        glossary = effective_glossary(home)
         store.log(
             job_id,
             f"--- translating {len(cues)} subtitles; free RAM {mem_available_mb()} MB; "

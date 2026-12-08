@@ -62,7 +62,7 @@ def main() -> int:
     print(f"PROGRESS {done} {total}", flush=True)
     for i in range(0, len(todo), args.batch):
         batch = todo[i : i + args.batch]
-        texts = [x["text"] for x in batch]
+        texts = [x.get("say") or x["text"] for x in batch]
         wavs, sr = model.generate_voice_clone(
             text=texts, language="English", voice_clone_prompt=prompt,
             max_new_tokens=cap_for(texts),

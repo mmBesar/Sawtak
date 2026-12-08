@@ -21,8 +21,8 @@ import time
 import wave
 from pathlib import Path
 
+from . import pronounce, srt
 from . import settings as settings_mod
-from . import srt
 from .errors import SawtakError
 from .jobs import JobStore
 
@@ -233,7 +233,7 @@ def english_srt(folder: Path) -> Path:
     raise SawtakError("translate to English first (Stage 2)")
 
 
-def lines_of(path: Path) -> list[dict]:
+def lines_of(path: Path, said: dict[str, str] | None = None) -> list[dict]:
     cues = srt.parse(path.read_text(encoding="utf-8"))
     out = []
     for i, c in enumerate(cues):
@@ -241,8 +241,9 @@ def lines_of(path: Path) -> list[dict]:
             continue
         nxt = cues[i + 1].start if i + 1 < len(cues) else c.end + 1.0
         slot = max(c.end - c.start, min(nxt - c.start, (c.end - c.start) * 1.25))
-        out.append({"n": i + 1, "text": " ".join(c.text.split()), "start": c.start,
-                    "slot": round(slot, 3)})  # fmt: skip
+        text = " ".join(c.text.split())
+        out.append({"n": i + 1, "text": text, "say": pronounce.spoken(text, said or {}),
+                    "start": c.start, "slot": round(slot, 3)})  # fmt: skip
     return out
 
 
@@ -263,7 +264,7 @@ def run_dub(
             )
             missing = [k for k, v in needs if not v]
             raise SawtakError("Stage 3 needs " + ", ".join(missing) + ". See Settings.")
-        lines = lines_of(english_srt(folder))
+        lines = lines_of(english_srt(folder), pronounce.load(home))
         if not lines:
             raise SawtakError("the English subtitles are empty")
         (folder / "dub").mkdir(exist_ok=True)
@@ -271,7 +272,7 @@ def run_dub(
         cmd = [info["python"], str(WORKER), "--model", info["model"], "--ref", str(reference(home)),
                "--ref-text", settings.voice_text, "--lines", str(folder / "dub" / "lines.json"),
                "--out", str(folder / "dub"), "--threads", str(settings.threads),
-               "--batch", str(settings.tts_batch)]  # fmt: skip
+               "--batch", str(settings.tts_batch), "--dtype", settings.tts_dtype]  # fmt: skip
         store.log(job_id, "--- dubbing: " + " ".join(cmd))
         store.update(job_id, dub={**store.get(job_id)["dub"], "note": "loading"})
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "TOKENIZERS_PARALLELISM": "false"}
@@ -311,7 +312,15 @@ def run_dub(
         has_video = bool(media and media.is_file() and media.suffix.lower() in VIDEO_EXT)
         if has_video:
             mux(media, wav, folder / "dub.mp4", settings.dub_background)
-        store.log(job_id, f"dub done in {time.time() - started:.0f}s")
+        spoken = sum(wav_seconds(f) for f in (folder / "dub").glob("line_*.wav")
+                     if ".fast" not in f.name)  # fmt: skip
+        took = time.time() - started
+        factor = took / max(spoken, 1)
+        store.log(
+            job_id,
+            f"dub done in {took:.0f}s: {spoken:.0f}s of speech, {settings.tts_dtype}, "
+            f"batch {settings.tts_batch}, real-time factor {factor:.1f}",
+        )
         store.update(
             job_id,
             dub={"status": "done", "pct": 100, "note": "", "error": "", "video": has_video,

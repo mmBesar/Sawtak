@@ -33,7 +33,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("script")
 ap.add_argument("--model"); ap.add_argument("--ref"); ap.add_argument("--ref-text", default="")
 ap.add_argument("--lines"); ap.add_argument("--out"); ap.add_argument("--threads")
-ap.add_argument("--batch")
+ap.add_argument("--batch"); ap.add_argument("--dtype", default="float32")
 a = ap.parse_args()
 lines = json.loads(Path(a.lines).read_text())
 Path(a.out).mkdir(exist_ok=True)
@@ -242,3 +242,20 @@ def test_voice_python_is_found_by_itself(tmp_path):
     (other / "pyvenv.cfg").write_text("home = /usr/bin\n")
     found = dub.find_voice_python(settings.Settings(), home, [tmp_path / "ai"])
     assert found == env / "bin" / "python"
+
+
+def test_words_are_said_the_way_a_voice_can_read_them():
+    from sawtak import pronounce
+
+    said = pronounce.parse("Btrfs = Butter F S\nF-Sync = F sync")
+    assert pronounce.spoken("Btrfs and EXT4 got faster F-Sync", said) == (
+        "Butter F S and E X T 4 got faster F sync"
+    )
+    assert pronounce.spoken("data = journal", {}) == "data equals journal"
+    assert pronounce.spoken("A PCI card", {}) == "A P C I card"
+
+
+def test_builtin_glossary_reaches_an_old_glossary_file(tmp_path):
+    (tmp_path / "glossary.txt").write_text("لينكس = GNU/Linux\n", encoding="utf-8")
+    pairs = dict(translate.effective_glossary(tmp_path))
+    assert pairs["لينكس"] == "GNU/Linux" and pairs["إهمال"] == "deprecation"
