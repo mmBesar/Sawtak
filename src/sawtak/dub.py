@@ -56,20 +56,49 @@ def find_tts_model(roots: list[Path], chosen: str = "") -> Path | None:
     return None
 
 
-def find_voice_python(settings: settings_mod.Settings, home: Path) -> Path | None:
-    for cand in (
-        settings.tts_python,
-        os.environ.get("SAWTAK_TTS_PYTHON", ""),
-        str(home.parent / "voice" / ".venv" / "bin" / "python"),
-        str(home / "voice-env" / "bin" / "python"),
-    ):
+def _voice_envs(roots: list[Path]):
+    """Python environments (venvs) under the search folders that have the voice package."""
+    for root in roots:
+        if not Path(root).is_dir():
+            continue
+        base = len(Path(root).parts)
+        for folder, dirs, files in os.walk(root):
+            if "pyvenv.cfg" in files:
+                if next(Path(folder).glob("lib/python*/site-packages/qwen_tts"), None):
+                    yield Path(folder) / "bin" / "python"
+                dirs[:] = []
+            elif len(Path(folder).parts) - base >= 3 or Path(folder).name in (
+                "site-packages",
+                ".git",
+            ):
+                dirs[:] = []
+
+
+def find_voice_python(
+    settings: settings_mod.Settings, home: Path, roots: list[Path] | None = None
+) -> Path | None:
+    for cand in (settings.tts_python, os.environ.get("SAWTAK_TTS_PYTHON", "")):
         if cand and Path(cand).is_file():
             return Path(cand)
+    for cand in _voice_envs([home.parent, *(roots or [])]):  # found by itself: nothing to type
+        if cand.is_file():
+            return cand
     return None
 
 
+def transcribe_reference(binary: Path, model: Path, wav: Path, threads: int = 4) -> str:
+    """What is said in the voice sample, written by Whisper (so you do not have to type it)."""
+    run = subprocess.run(  # noqa: S603
+        [str(binary), "-m", str(model), "-f", str(wav), "-l", "en", "-nt", "-np",
+         "-t", str(threads)],
+        capture_output=True, text=True, check=False, timeout=600,
+        cwd=Path(binary).resolve().parent,
+    )  # fmt: skip
+    return " ".join(run.stdout.split()) if run.returncode == 0 else ""
+
+
 def status(home: Path, settings: settings_mod.Settings, roots: list[Path]) -> dict:
-    py, model = find_voice_python(settings, home), find_tts_model(roots, settings.tts_model)
+    py, model = find_voice_python(settings, home, roots), find_tts_model(roots, settings.tts_model)
     return {
         "reference": reference(home).is_file(),
         "reference_text": settings.voice_text,

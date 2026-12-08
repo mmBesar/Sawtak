@@ -23,6 +23,7 @@ import json
 import mimetypes
 import os
 import re
+import subprocess
 import threading
 import time
 from dataclasses import asdict
@@ -30,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, dub, modelscan, srt, storage, translate
+from . import __version__, dub, modelscan, srt, storage, transcribe, translate
 from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
@@ -537,6 +538,16 @@ def make_handler(app: App):
                 dub.save_reference(app.home, Path(tmp.name))
             finally:
                 Path(tmp.name).unlink(missing_ok=True)
+            try:  # write down what the sample says, so nobody has to type it
+                eng = app.engines_getter()
+                cfg = settings_mod.load(app.home)
+                model, _vad = transcribe.choose_models(eng, cfg)
+                text = dub.transcribe_reference(eng.whisper_bin, model, dub.reference(app.home),
+                                                cfg.threads)  # fmt: skip
+                if text:
+                    settings_mod.save(app.home, {"voice_text": text})
+            except (SawtakError, OSError, subprocess.SubprocessError):
+                pass  # the box stays empty and can be filled in by hand
             self._json(dub.status(app.home, settings_mod.load(app.home), app.search_roots()))
 
         def _dub_file(self, job_id: str, state: dict, kind: str) -> None:

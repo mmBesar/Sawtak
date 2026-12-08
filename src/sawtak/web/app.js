@@ -55,6 +55,7 @@ const T = {
     auto: "تلقائي", a_days: "حذف المهام المنتهية الأقدم من (أيام، 0 = أبداً)", a_audio: "احذف الصوت المؤقت بعد انتهاء كل مهمة", a_export: "انسخ كل ترجمة منتهية إلى مجلد (اتركه فارغاً للإيقاف)",
     del_confirm_sz: "حذف المهمة وكل ملفاتها؟", no_media: "الملف الأصلي محذوف؛ التدقيق والتحرير يعملان بدون فيديو.", trimmed: "تم الحذف",
     glossary: "المصطلحات الإنجليزية", gloss_hint: "سطر لكل مصطلح: العربي كما يُنطق = الإنجليزي الصحيح. يُرسَل للمترجم فقط ما يظهر في الجزء الذي يترجمه.",
+    voice_reading: "جارٍ قراءة العينة…",
     review_en: "راجع وعدّل الإنجليزية", en_bad: "سطر يحتاج مراجعتك", dub: "ابدأ الدبلجة بصوتك", redub: "أعد الدبلجة", dub_title: "الدبلجة بصوتك",
     voice_box: "إعداد صوتك", voice_ok: "عينة صوتك جاهزة", voice_none: "لا توجد عينة صوت بعد: ارفع تسجيلاً إنجليزياً لصوتك (10 إلى 20 ثانية، نظيفاً)", voice_upload: "ارفع عينة صوتك",
     voice_text: "ما يُقال بالضبط في العينة (بالإنجليزية)", voice_py: "بايثون بيئة الصوت (فيها PyTorch)", voice_model: "مجلد نموذج الصوت", voice_bg: "بقاء الصوت الأصلي تحت الدبلجة (%)", voice_speed: "أقصى تسريع لجملة طويلة",
@@ -100,6 +101,7 @@ const T = {
     auto: "Automatic", a_days: "Delete finished jobs older than (days, 0 = never)", a_audio: "Delete the temporary audio when a job finishes", a_export: "Copy every finished subtitle to a folder (leave empty to turn off)",
     del_confirm_sz: "Delete this job and all its files?", no_media: "The original file was removed; the audit and editing work without video.", trimmed: "Removed",
     glossary: "English terms", gloss_hint: "One per line: Arabic as spoken = the right English term. Only the terms that appear in the part being translated are sent to the model.",
+    voice_reading: "Reading your sample…",
     review_en: "Review and edit the English", en_bad: "line(s) need your attention", dub: "Dub in my voice", redub: "Dub again", dub_title: "Dub in your voice",
     voice_box: "Your voice", voice_ok: "Your voice sample is ready", voice_none: "No voice sample yet: upload an English recording of your voice (10 to 20 seconds, clean)", voice_upload: "Upload your voice sample",
     voice_text: "Exactly what is said in the sample (English)", voice_py: "Python of the voice environment (has PyTorch)", voice_model: "Voice model folder", voice_bg: "Original sound kept under the dub (%)", voice_speed: "Most a long line may be sped up",
@@ -495,7 +497,7 @@ function voiceBox() {
     el("input", { type: "text", class: "num" + (mono ? " mono" : ""), dir: "auto", placeholder: ph || "", value: s[key] || "", onchange: (e) => save(key, e.target.value.trim()) }));
   const file = el("input", { type: "file", accept: "audio/*,video/*", hidden: true, onchange: async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { await api("/api/voice", { method: "POST", body: f }); await loadVoice(); toast(tr("saved")); } catch (err) { toast(err.message); }
+    try { toast(tr("voice_reading")); await api("/api/voice", { method: "POST", body: f }); info = await api("/api/info"); await loadVoice(); toast(tr("saved")); } catch (err) { toast(err.message); }
   } });
   const miss = [];
   if (!v.reference) miss.push(tr("voice_upload")); if (!v.python) miss.push(tr("voice_py")); if (!v.model) miss.push(tr("voice_model")); if (v.ffmpeg === false) miss.push("ffmpeg");
@@ -506,8 +508,8 @@ function voiceBox() {
     el("div", { class: "row" }, file, el("button", { class: "btn", onclick: () => file.click() }, tr("voice_upload")),
       v.reference ? el("audio", { controls: true, src: "/api/voice/sample?" + Date.now(), style: "height:2.2rem" }) : null),
     text(tr("voice_text"), "voice_text", "Hello, this is my voice...", false),
-    text(tr("voice_py"), "tts_python", v.python || "/mnt/data/ai/tts-test/.venv/bin/python", true),
-    text(tr("voice_model"), "tts_model", v.model || "", true),
+    ...((v.python && v.model) ? [] : [text(tr("voice_py"), "tts_python", v.python || "/path/to/venv/bin/python", true),
+      text(tr("voice_model"), "tts_model", v.model || "", true)]),
     el("div", { class: "field" }, el("label", {}, tr("voice_bg")),
       el("input", { type: "number", class: "num", min: "0", max: "100", value: String(s.dub_background ?? 0), onchange: (e) => save("dub_background", Number(e.target.value)) })),
     el("div", { class: "field" }, el("label", {}, tr("voice_speed")),

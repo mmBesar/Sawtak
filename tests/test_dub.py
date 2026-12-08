@@ -208,3 +208,19 @@ def test_dub_through_the_web_api(ready):
         assert sample[:4] == b"RIFF"
     finally:
         httpd.shutdown()
+
+
+def test_voice_python_is_found_by_itself(tmp_path):
+    home = tmp_path / "ai" / "Sawtak-portable" / "data"
+    home.mkdir(parents=True)
+    env = tmp_path / "ai" / "tts-test" / ".venv"
+    (env / "bin").mkdir(parents=True)
+    (env / "bin" / "python").write_text("#!/bin/sh\n")
+    (env / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    (env / "lib" / "python3.13" / "site-packages" / "qwen_tts").mkdir(parents=True)
+    other = tmp_path / "ai" / "Sawtak" / ".venv"  # a venv without the voice package: ignored
+    (other / "bin").mkdir(parents=True)
+    (other / "bin" / "python").write_text("#!/bin/sh\n")
+    (other / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    found = dub.find_voice_python(settings.Settings(), home, [tmp_path / "ai"])
+    assert found == env / "bin" / "python"
