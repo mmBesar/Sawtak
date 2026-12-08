@@ -171,3 +171,13 @@ def test_models_are_put_inside_the_folder_without_a_second_copy(tmp_path, machin
         portable.adopt_model(tmp_path / "notes.txt", root / "models")
     with pytest.raises(Exception, match="no such file"):
         portable.adopt_model(tmp_path / "nothing.gguf", root / "models")
+
+
+def test_setup_twice_with_force_does_not_use_its_own_copy_as_source(tmp_path, machine):
+    ai, _ = machine
+    root = tmp_path / "ai" / "Sawtak-portable"  # lives inside the searched tree, like on the board
+    root.parent.mkdir(exist_ok=True)
+    portable.setup(root, [ai, root.parent], say=lambda _m: None)
+    cfg = portable.setup(root, [ai, root.parent], force=True, say=lambda _m: None)
+    assert (root / "engines" / "llama" / "libggml.so.1").is_file()
+    assert cfg.llama.is_file() and cfg.whisper.is_file()
