@@ -661,3 +661,14 @@ def test_storage_and_cleanup_over_the_web(tmp_path, engines):
         assert done["freed"] > 0 and not app.store.dir(job_id).exists()
     finally:
         httpd.shutdown()
+
+
+def test_silero_vad_is_found_even_under_its_test_file_name(tmp_path):
+    from sawtak import modelscan
+
+    vad = tmp_path / "for-tests-silero-v6.2.0-ggml.bin"
+    vad.write_bytes(b"v" * 900_000)
+    tiny = tmp_path / "for-tests-ggml-tiny.bin"
+    tiny.write_bytes(b"t" * 9_000_000)
+    assert modelscan.classify(vad).role == "vad"
+    assert modelscan.classify(tiny) is None

@@ -136,13 +136,14 @@ def classify(path: Path) -> ModelInfo | None:
         return None
     suffix = path.suffix.lower()
     if suffix == ".bin":
-        if size < 5_000_000 or not low.startswith(("ggml-", "for-tests-ggml-")):
-            return None
-        if low.startswith("for-tests"):
+        if "silero" in low and low.startswith(("ggml-", "for-tests-")) and size > 100_000:
+            # the Silero voice detector is under 1 MB; whisper.cpp ships it as "for-tests-silero-…"
+            variant = low.removeprefix("for-tests-").removeprefix("ggml-")[: -len(".bin")]
+            return ModelInfo(str(path), name, "vad", size, variant, licence_for(name, {}))
+        if size < 5_000_000 or not low.startswith("ggml-"):
             return None  # tiny test models shipped with whisper.cpp
-        role = "vad" if "silero" in low else "speech"
         variant = low[len("ggml-") : -len(".bin")]
-        return ModelInfo(str(path), name, role, size, variant, licence_for(name, {}))
+        return ModelInfo(str(path), name, "speech", size, variant, licence_for(name, {}))
     if suffix == ".gguf":
         header = read_gguf_header(path)
         arch = str(header.get("general.architecture", ""))
