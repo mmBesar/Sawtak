@@ -370,10 +370,11 @@ def _run_whisper(
 class Worker:
     """Runs jobs one after another in the background (the board does one thing at a time)."""
 
-    def __init__(self, store: JobStore, engines: Callable[[], Engines], translate=None):
+    def __init__(self, store: JobStore, engines: Callable[[], Engines], translate=None, dub=None):
         self.store = store
         self._engines = engines
         self._translate = translate  # callable(job_id) for stage 2
+        self._dub = dub  # callable(job_id) for stage 3
         self._queue: queue.Queue[str] = queue.Queue()
         threading.Thread(target=self._loop, daemon=True).start()
 
@@ -385,6 +386,9 @@ class Worker:
             job_id, kind = self._queue.get()
             if kind == "translate":
                 self._translate(job_id)  # reports its own errors in the job
+                continue
+            if kind == "dub":
+                self._dub(job_id)
                 continue
             try:
                 run_job(self.store, job_id, self._engines(), preview=True)

@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Stage 3: the English subtitles, spoken in your own voice, in time with the video.
+
+    1. every English line is spoken by Qwen3-TTS (voice cloning from your English sample), in a
+       separate "voice environment" (it needs PyTorch; Sawtak itself does not),
+    2. each line is sped up a little if it is longer than its slot (never more than the limit),
+    3. the lines are placed at their subtitle times into one WAV (dub.en.wav),
+    4. for a video, a copy with the new audio is made (dub.mp4), the picture is not re-encoded.
+
+Everything is plain files in the job folder, so a stopped dub resumes where it was.
+"""
+
+from __future__ import annotations
+
+import array
+import json
+import os
+import shutil
+import subprocess
+import time
+import wave
+from pathlib import Path
+
+from . import settings as settings_mod
+from . import srt
+from .errors import SawtakError
+from .jobs import JobStore
+
+RATE = 24000  # Qwen3-TTS speaks at 24 kHz
+VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v"}
+WORKER = Path(__file__).with_name("voice_worker.py")
+
+
+# ---- what the voice needs --------------------------------------------------------------------
+def voice_dir(home: Path) -> Path:
+    return home / "voice"
+
+
+def reference(home: Path) -> Path:
+    return voice_dir(home) / "reference.wav"
+
+
+def find_tts_model(roots: list[Path], chosen: str = "") -> Path | None:
+    """A Qwen3-TTS Base model folder (it has a speech_tokenizer folder inside)."""
+    if chosen and Path(chosen).is_dir():
+        return Path(chosen)
+    for root in roots:
+        if not Path(root).is_dir():
+            continue
+        base = len(Path(root).parts)
+        for folder, dirs, _files in os.walk(root):
+            if "speech_tokenizer" in dirs and "base" in Path(folder).name.lower():
+                return Path(folder)
+            if len(Path(folder).parts) - base >= 3:
+                dirs[:] = []
+    return None
+
+
+def find_voice_python(settings: settings_mod.Settings, home: Path) -> Path | None:
+    for cand in (
+        settings.tts_python,
+        os.environ.get("SAWTAK_TTS_PYTHON", ""),
+        str(home.parent / "voice" / ".venv" / "bin" / "python"),
+        str(home / "voice-env" / "bin" / "python"),
+    ):
+        if cand and Path(cand).is_file():
+            return Path(cand)
+    return None
+
+
+def status(home: Path, settings: settings_mod.Settings, roots: list[Path]) -> dict:
+    py, model = find_voice_python(settings, home), find_tts_model(roots, settings.tts_model)
+    return {
+        "reference": reference(home).is_file(),
+        "reference_text": settings.voice_text,
+        "python": str(py or ""),
+        "model": str(model or ""),
+        "ffmpeg": bool(shutil.which("ffmpeg")),
+        "ready": bool(py and model and reference(home).is_file() and shutil.which("ffmpeg")),
+    }
+
+
+def save_reference(home: Path, upload: Path) -> None:
+    """Whatever the person uploaded (wav, mp3, m4a, video) -> 24 kHz mono WAV, at most 30 s."""
+    if not shutil.which("ffmpeg"):
+        raise SawtakError("ffmpeg is needed to prepare your voice sample")
+    voice_dir(home).mkdir(parents=True, exist_ok=True)
+    target = reference(home)
+    run = subprocess.run(  # noqa: S603
+        ["ffmpeg", "-y", "-v", "error", "-i", str(upload), "-t", "30", "-ac", "1",
+         "-ar", str(RATE), str(target)],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    if run.returncode != 0 or not target.is_file():
+        raise SawtakError(f"cannot read that audio: {run.stderr.strip()[-200:]}")
+
+
+# ---- putting the spoken lines on the timeline ------------------------------------------------
+def wav_seconds(path: Path) -> float:
+    with wave.open(str(path), "rb") as w:
+        return w.getnframes() / w.getframerate()
+
+
+def read_wav(path: Path) -> array.array:
+    with wave.open(str(path), "rb") as w:
+        if w.getsampwidth() != 2 or w.getnchannels() != 1:
+            raise SawtakError(f"{path.name}: expected 16-bit mono audio")
+        data = array.array("h")
+        data.frombytes(w.readframes(w.getnframes()))
+    return data
+
+
+def fit_speed(spoken: float, slot: float, limit: float) -> float:
+    """How much faster to play a line so it fits its slot (1.0 = unchanged, never above limit)."""
+    if slot <= 0 or spoken <= slot:
+        return 1.0
+    return min(spoken / slot, max(limit, 1.0))
+
+
+def speed_up(src: Path, dst: Path, speed: float) -> None:
+    run = subprocess.run(  # noqa: S603
+        ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-filter:a", f"atempo={speed:.3f}",
+         "-ar", str(RATE), "-ac", "1", str(dst)],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    if run.returncode != 0:
+        raise SawtakError(f"ffmpeg could not change the speed: {run.stderr.strip()[-200:]}")
+
+
+def assemble(
+    lines: list[dict], folder: Path, total_seconds: float, limit: float, say=lambda _m: None
+) -> Path:
+    """Place every line at its time. A line that runs long pushes the next one a little later
+    (never earlier than its own time), so nothing is cut off and nothing talks over another."""
+    out = array.array("h", bytes(2 * int(total_seconds * RATE)))
+    cursor = 0.0
+    for x in lines:
+        src = folder / "dub" / f"line_{x['n']}.wav"
+        if not src.is_file():
+            continue
+        slot = max(x["slot"], 0.2)
+        speed = fit_speed(wav_seconds(src), slot, limit)
+        if speed > 1.02:
+            fast = src.with_suffix(".fast.wav")
+            speed_up(src, fast, speed)
+            src = fast
+        samples = read_wav(src)
+        at = max(x["start"], cursor)
+        begin = int(at * RATE)
+        if begin + len(samples) > len(out):
+            out.extend(array.array("h", bytes(2 * (begin + len(samples) - len(out)))))
+        for i, v in enumerate(samples):
+            out[begin + i] = v
+        cursor = at + len(samples) / RATE + 0.05
+        if at - x["start"] > 1.0:
+            say(f"line {x['n']} starts {at - x['start']:.1f}s late (the line before it ran long)")
+    target = folder / "dub.en.wav"
+    with wave.open(str(target), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(out.tobytes())
+    return target
+
+
+def media_seconds(path: Path | None) -> float:
+    if not path or not path.is_file() or not shutil.which("ffprobe"):
+        return 0.0
+    run = subprocess.run(  # noqa: S603
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    try:
+        return float(run.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def mux(media: Path, dub: Path, target: Path, background: int) -> None:
+    """A copy of the video with the English audio. `background` = how loud the original sound
+    stays under it, in percent (0 = only the English)."""
+    if background > 0:
+        vol = background / 100
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(media), "-i", str(dub),
+               "-filter_complex",
+               f"[0:a]volume={vol}[o];[o][1:a]amix=inputs=2:duration=longest:normalize=0[a]",
+               "-map", "0:v:0", "-map", "[a]"]  # fmt: skip
+    else:
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(media), "-i", str(dub),
+               "-map", "0:v:0", "-map", "1:a:0"]  # fmt: skip
+    cmd += ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", str(target)]
+    run = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    if run.returncode != 0:
+        raise SawtakError(f"could not make the video: {run.stderr.strip()[-300:]}")
+
+
+# ---- the job ---------------------------------------------------------------------------------
+def english_srt(folder: Path) -> Path:
+    for name in ("en.reviewed.srt", "en.auto.srt"):
+        if (folder / name).is_file():
+            return folder / name
+    raise SawtakError("translate to English first (Stage 2)")
+
+
+def lines_of(path: Path) -> list[dict]:
+    cues = srt.parse(path.read_text(encoding="utf-8"))
+    out = []
+    for i, c in enumerate(cues):
+        if not c.text.strip():
+            continue
+        nxt = cues[i + 1].start if i + 1 < len(cues) else c.end + 1.0
+        slot = max(c.end - c.start, min(nxt - c.start, (c.end - c.start) * 1.25))
+        out.append({"n": i + 1, "text": " ".join(c.text.split()), "start": c.start,
+                    "slot": round(slot, 3)})  # fmt: skip
+    return out
+
+
+def run_dub(
+    store: JobStore, job_id: str, settings: settings_mod.Settings, roots: list[Path]
+) -> None:
+    home, folder = store.home, store.dir(job_id)
+    started = time.time()
+    store.update(job_id, dub={"status": "running", "pct": 0, "note": "", "error": ""})
+    try:
+        info = status(home, settings, roots)
+        if not info["ready"]:
+            needs = (
+                ("a voice sample", info["reference"]),
+                ("the voice environment (Python with PyTorch)", info["python"]),
+                ("the voice model", info["model"]),
+                ("ffmpeg", info["ffmpeg"]),
+            )
+            missing = [k for k, v in needs if not v]
+            raise SawtakError("Stage 3 needs " + ", ".join(missing) + ". See Settings.")
+        lines = lines_of(english_srt(folder))
+        if not lines:
+            raise SawtakError("the English subtitles are empty")
+        (folder / "dub").mkdir(exist_ok=True)
+        (folder / "dub" / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
+        cmd = [info["python"], str(WORKER), "--model", info["model"], "--ref", str(reference(home)),
+               "--ref-text", settings.voice_text, "--lines", str(folder / "dub" / "lines.json"),
+               "--out", str(folder / "dub"), "--threads", str(settings.threads),
+               "--batch", str(settings.tts_batch)]  # fmt: skip
+        store.log(job_id, "--- dubbing: " + " ".join(cmd))
+        store.update(job_id, dub={**store.get(job_id)["dub"], "note": "loading"})
+        env = {**os.environ, "PYTHONUNBUFFERED": "1", "TOKENIZERS_PARALLELISM": "false"}
+        with (folder / "log.txt").open("a", encoding="utf-8") as log:
+            proc = subprocess.Popen(  # noqa: S603
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                errors="replace", env=env,
+            )  # fmt: skip
+            first = None
+            for raw in proc.stdout:  # type: ignore[union-attr]
+                log.write(raw)
+                log.flush()
+                if raw.startswith("PROGRESS "):
+                    _, done, total = raw.split()
+                    done, total = int(done), int(total)
+                    first = first or (time.time(), done)
+                    gone = time.time() - first[0]
+                    moved = done - first[1]
+                    eta = round(gone / moved * (total - done)) if moved > 0 else None
+                    now = store.get(job_id)["dub"]
+                    store.update(
+                        job_id,
+                        dub={**now, "pct": round(100 * done / total), "note": f"{done}/{total}",
+                             "eta": eta},
+                    )  # fmt: skip
+            code = proc.wait()
+        if code != 0:
+            tail = "\n".join((folder / "log.txt").read_text(encoding="utf-8").splitlines()[-6:])
+            raise SawtakError(f"the voice engine stopped (exit code {code}):\n{tail}")
+        store.update(job_id, dub={**store.get(job_id)["dub"], "note": "assembling", "eta": None})
+        state = store.get(job_id)
+        media = folder / state["media"] if state.get("media") else None
+        last = max(x["start"] + x["slot"] for x in lines)
+        total = max(last, media_seconds(media)) + 0.5
+        wav = assemble(lines, folder, total, settings.dub_max_speed,
+                       lambda m: store.log(job_id, m))  # fmt: skip
+        has_video = bool(media and media.is_file() and media.suffix.lower() in VIDEO_EXT)
+        if has_video:
+            mux(media, wav, folder / "dub.mp4", settings.dub_background)
+        store.log(job_id, f"dub done in {time.time() - started:.0f}s")
+        store.update(
+            job_id,
+            dub={"status": "done", "pct": 100, "note": "", "error": "", "video": has_video,
+                 "seconds": round(time.time() - started)},
+        )  # fmt: skip
+    except Exception as exc:  # noqa: BLE001 - shown on the card, never kills the worker
+        store.log(job_id, f"DUB FAILED: {exc}")
+        now = store.get(job_id).get("dub") or {}
+        store.update(job_id, dub={**now, "status": "error", "error": str(exc)})

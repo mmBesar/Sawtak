@@ -30,7 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, modelscan, srt, storage, translate
+from . import __version__, dub, modelscan, srt, storage, translate
 from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
@@ -58,7 +58,7 @@ class App:
         self.home = home
         self.store = JobStore(home)
         self.engines_getter = engines_getter
-        self.worker = Worker(self.store, engines_getter, self._translate_job)
+        self.worker = Worker(self.store, engines_getter, self._translate_job, self._dub_job)
         self.host, self.port = host, port
         self._fail_interrupted()
         threading.Thread(target=self._auto_clean_loop, daemon=True).start()
@@ -79,6 +79,9 @@ class App:
             self.store, job_id, settings_mod.load(self.home), self.search_roots()
         )
 
+    def _dub_job(self, job_id: str) -> None:
+        dub.run_dub(self.store, job_id, settings_mod.load(self.home), self.search_roots())
+
     def _fail_interrupted(self) -> None:
         """A job that was running when the server stopped cannot be resumed: say so."""
         for job in self.store.list():
@@ -87,6 +90,9 @@ class App:
             if (job.get("en") or {}).get("status") in ("running", "queued"):
                 self.store.update(job["id"], en={**job["en"], "status": "error",
                                                  "error": "interrupted by a restart"})  # fmt: skip
+            if (job.get("dub") or {}).get("status") in ("running", "queued"):
+                self.store.update(job["id"], dub={**job["dub"], "status": "error",
+                                                  "error": "interrupted by a restart"})  # fmt: skip
 
     def _auto_clean_loop(self) -> None:
         """If you set "remove jobs older than N days", do it at start and every 6 hours."""
@@ -223,6 +229,15 @@ def make_handler(app: App):
                 return self._static("icon-192.png")
             if path == "/api/jobs":
                 return self._json(app.store.list())
+            if path == "/api/voice/sample":
+                sample = dub.reference(app.home)
+                if not sample.is_file():
+                    return self._error(404, "no voice sample")
+                return self._send(200, sample.read_bytes(), "audio/wav")
+            if path == "/api/voice":
+                return self._json(
+                    dub.status(app.home, settings_mod.load(app.home), app.search_roots())
+                )
             if path == "/api/glossary":
                 text = translate.load_glossary(app.home)
                 return self._send(200, text.encode(), "text/plain; charset=utf-8")
@@ -242,11 +257,15 @@ def make_handler(app: App):
             if what == "media":
                 return self._media(job_id, state)
             if what == "cues":
-                return self._json(self._cues(job_id))
+                lang = parse_qs(urlparse(self.path).query).get("lang", ["ar"])[0]
+                return self._json(self._cues(job_id, "en" if lang == "en" else "ar"))
             if what == "log":
                 tail = int(parse_qs(urlparse(self.path).query).get("tail", ["300"])[0])
                 text = app.store.read_log(job_id, max(10, min(tail, 5000)))
                 return self._send(200, text.encode(), "text/plain; charset=utf-8")
+            if what == "dub":
+                kind = parse_qs(urlparse(self.path).query).get("kind", ["wav"])[0]
+                return self._dub_file(job_id, state, "mp4" if kind == "mp4" else "wav")
             if what == "srt":
                 lang = parse_qs(urlparse(self.path).query).get("lang", ["ar"])[0]
                 return self._download_srt(job_id, state, "en" if lang == "en" else "ar")
@@ -268,6 +287,20 @@ def make_handler(app: App):
                 if not data.get("dry_run"):
                     out["freed"] = storage.execute(app.store, found)
                 return self._json(out)
+            if url.path == "/api/voice":
+                return self._upload_voice()
+            m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/dub", url.path)
+            if m:
+                job_id = m.group(1)
+                state = self._job(job_id)
+                if (state.get("dub") or {}).get("status") in ("running", "queued"):
+                    raise SawtakError("already dubbing")
+                dub.english_srt(app.store.dir(job_id))  # fails clearly if Stage 2 is not done
+                app.store.update(
+                    job_id, dub={"status": "queued", "pct": 0, "note": "", "error": ""}
+                )
+                app.worker.submit(job_id, "dub")
+                return self._json(app.store.get(job_id), 202)
             m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/translate", url.path)
             if m:
                 job_id = m.group(1)
@@ -322,7 +355,8 @@ def make_handler(app: App):
             m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/cues", path)
             if not m:
                 return self._error(404, "not found")
-            self._save_cues(m.group(1), json.loads(self._body()))
+            lang = parse_qs(urlparse(self.path).query).get("lang", ["ar"])[0]
+            self._save_cues(m.group(1), json.loads(self._body()), "en" if lang == "en" else "ar")
 
         # ---- pieces ----
         def _static(self, name: str) -> None:
@@ -384,7 +418,10 @@ def make_handler(app: App):
                     seen, idle = state["version"], 0
                     self.wfile.write(f"data: {json.dumps(state, ensure_ascii=False)}\n\n".encode())
                     self.wfile.flush()
-                    en_busy = (state.get("en") or {}).get("status") in ("running", "queued")
+                    en_busy = any(
+                        (state.get(k) or {}).get("status") in ("running", "queued")
+                        for k in ("en", "dub")
+                    )
                     if state["status"] in ("done", "error") and not en_busy:
                         return
                 else:
@@ -432,31 +469,36 @@ def make_handler(app: App):
                     self.wfile.write(data)
                     left -= len(data)
 
-        def _cues(self, job_id: str) -> dict:
+        def _cues(self, job_id: str, lang: str = "ar") -> dict:
             folder = app.store.dir(job_id)
-            reviewed, auto = folder / "ar.reviewed.srt", folder / "ar.auto.srt"
+            reviewed, auto = folder / f"{lang}.reviewed.srt", folder / f"{lang}.auto.srt"
             source = reviewed if reviewed.is_file() else auto
             if not source.is_file():
                 raise SawtakError("no subtitles yet")
             cues = srt.parse(source.read_text(encoding="utf-8"))
             changes = {}
-            if (folder / "changes.json").is_file():
+            if lang == "ar" and (folder / "changes.json").is_file():
                 changes = json.loads((folder / "changes.json").read_text(encoding="utf-8"))
             return {
                 "source": "reviewed" if source == reviewed else "auto",
+                "lang": lang,
                 "cues": [
                     {"n": n, "start": c.start, "end": c.end, "text": c.text,
-                     "changes": changes.get(str(n), []) if source == auto else []}
+                     "changes": changes.get(str(n), []) if source == auto else [],
+                     "bad": lang == "en" and translate.looks_bad(c.text, c.text)}
                     for n, c in enumerate(cues, 1)
                 ],
             }  # fmt: skip
 
-        def _save_cues(self, job_id: str, data: dict) -> None:
+        def _save_cues(self, job_id: str, data: dict, lang: str = "ar") -> None:
             folder = app.store.dir(job_id)
             cues = [
                 srt.Cue(float(c["start"]), float(c["end"]), str(c["text"]).strip())
                 for c in data["cues"]
             ]
+            if lang == "en":  # your English edits win over the automatic translation
+                (folder / "en.reviewed.srt").write_text(srt.format(cues), encoding="utf-8")
+                return self._json({"ok": True, "suggestions": []})
             (folder / "ar.reviewed.srt").write_text(srt.format(cues), encoding="utf-8")
             try:  # keep your own export folder in step with your edits
                 storage.export_srt(app.store, job_id, settings_mod.load(app.home).export_dir)
@@ -476,6 +518,57 @@ def make_handler(app: App):
                     seen.add(key)
                     unique.append(s)
             self._json({"ok": True, "suggestions": unique})
+
+        def _upload_voice(self) -> None:
+            import tempfile
+
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 200 * 1024 * 1024:
+                raise SawtakError("choose an audio file (up to 200 MB)")
+            with tempfile.NamedTemporaryFile(suffix=".upload", delete=False) as tmp:
+                left = n
+                while left > 0:
+                    chunk = self.rfile.read(min(CHUNK, left))
+                    if not chunk:
+                        break
+                    tmp.write(chunk)
+                    left -= len(chunk)
+            try:
+                dub.save_reference(app.home, Path(tmp.name))
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+            self._json(dub.status(app.home, settings_mod.load(app.home), app.search_roots()))
+
+        def _dub_file(self, job_id: str, state: dict, kind: str) -> None:
+            folder = app.store.dir(job_id)
+            src = folder / ("dub.mp4" if kind == "mp4" else "dub.en.wav")
+            if not src.is_file():
+                raise SawtakError("no dub yet")
+            stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(state["name"]).stem).strip("_") or "dub"
+            ctype = "video/mp4" if kind == "mp4" else "audio/wav"
+            size = src.stat().st_size
+            rng = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+            start, end = 0, size - 1
+            if rng and (rng.group(1) or rng.group(2)):
+                start = int(rng.group(1) or 0)
+                end = min(int(rng.group(2)) if rng.group(2) else size - 1, size - 1)
+            self.send_response(206 if rng else 200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            if rng:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.send_header("Content-Disposition", f'inline; filename="{stem}.dub.{kind}"')
+            self.end_headers()
+            with src.open("rb") as fh:
+                fh.seek(start)
+                left = end - start + 1
+                while left > 0:
+                    data = fh.read(min(CHUNK, left))
+                    if not data:
+                        break
+                    self.wfile.write(data)
+                    left -= len(data)
 
         def _download_srt(self, job_id: str, state: dict, lang: str = "ar") -> None:
             folder = app.store.dir(job_id)

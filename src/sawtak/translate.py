@@ -111,6 +111,22 @@ def build_prompt(
     return "\n".join(parts)
 
 
+_ARABIC = re.compile("[\u0600-\u06ff]")
+
+
+def looks_bad(english: str, arabic: str) -> bool:
+    """A translation that cannot be right: empty, still Arabic, stuck repeating, or far too long."""
+    if not english.strip() or _ARABIC.search(english):
+        return True
+    words = re.findall(r"[a-z0-9']+", english.lower())
+    if len(words) >= 6:
+        for n, limit in ((2, 3), (3, 2)):  # a phrase said again and again = the model is stuck
+            grams = [tuple(words[i : i + n]) for i in range(len(words) - n + 1)]
+            if max(grams.count(g) for g in set(grams)) >= limit:
+                return True
+    return len(english) > 4 * len(arabic) + 40
+
+
 def parse_reply(reply: str, numbers: list[int]) -> dict[int, str]:
     """`N: text` lines -> {N: text}. Thinking blocks, code fences and chatter are ignored."""
     reply = _THINK.sub("", reply).replace("```", "")
@@ -251,6 +267,19 @@ def probe(binary: Path) -> str:
     return lines[0] if lines else f"exit code {out.returncode}"
 
 
+def build_of(binary: Path) -> int:
+    """The llama.cpp build number of this program (0 if it does not say): newer is better."""
+    try:
+        out = subprocess.run(  # noqa: S603
+            [str(binary), "--version"], capture_output=True, text=True, timeout=30,
+            env=_library_env(binary), cwd=Path(binary).resolve().parent, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
+    m = re.search(r"version:\s*(\d+)", (out.stdout or "") + (out.stderr or ""))
+    return int(m.group(1)) if m else 0
+
+
 def find_llama_server(roots: list[Path], max_depth: int = 6) -> Path:
     """The first llama-server on this machine that really STARTS.
 
@@ -266,14 +295,17 @@ def find_llama_server(roots: list[Path], max_depth: int = 6) -> Path:
         if "llama-server" in files and os.access(folder / "llama-server", os.X_OK)
     )
     candidates += [p for p in found if p not in candidates]
-    failures = []
+    failures, working = [], []
     for path in candidates:
         if not runs_on_this_machine(path):
             continue
         why = probe(path)
         if not why:
-            return path
-        failures.append(f"{path}\n    {why}")
+            working.append(path)
+        else:
+            failures.append(f"{path}\n    {why}")
+    if working:  # several builds work: take the newest (older ones can mishandle new models)
+        return max(working, key=build_of)
     if failures:
         raise SawtakError(
             "found llama-server but none of them starts here:\n" + "\n".join(failures)
@@ -321,15 +353,18 @@ def translate_cues(
         for n, c in zip(
             numbers, batch, strict=True
         ):  # whatever is missing: ask again, one line alone
-            if n not in got:
-                got.update(
-                    parse_reply(
-                        chat(build_prompt([c], [n], glossary, description, None, max_chars)), [n]
-                    )
+            if n not in got or looks_bad(got[n], c.text):
+                alone = parse_reply(
+                    chat(build_prompt([c], [n], glossary, description, None, max_chars)), [n]
                 )
-            if n not in got:
-                flagged.append(n)
-                got[n] = ""
+                if n in alone and (n not in got or not looks_bad(alone[n], c.text)):
+                    got[n] = alone[n]
+                elif n not in got:
+                    got[n] = alone.get(n, "")
+            if not got.get(n) or looks_bad(got[n], c.text):
+                flagged.append(n)  # a human must look at this one (it is shown in the editor)
+                if _ARABIC.search(got.get(n, "")):
+                    got[n] = ""
             english[n] = got[n]
         if progress:
             progress(min(start + batch_size, len(cues)), len(cues))

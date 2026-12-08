@@ -57,6 +57,12 @@ class Settings:
     llm_bin: str = ""  # path of llama-server (empty = find it in your folders)
     llm_args: str = "-ngl 0 -np 1"  # extra llama-server options (CPU only, one slot)
     llm_url: str = ""  # use an already-running OpenAI-compatible server instead of starting one
+    tts_python: str = ""  # Python of the voice environment (PyTorch); empty = automatic
+    tts_model: str = ""  # Qwen3-TTS Base model folder; empty = automatic
+    voice_text: str = ""  # exactly what is said in your voice sample
+    tts_batch: int = 4  # lines spoken together (faster, uses more RAM)
+    dub_max_speed: float = 1.3  # a long line may be sped up at most this much
+    dub_background: int = 0  # how loud the original sound stays under the dub, percent
     confirmed_models: list[str] = field(default_factory=list)  # unverified ones you accepted
     sub_style: dict = field(default_factory=lambda: dict(STYLE_DEFAULT))  # subtitle look
     auto_clean_days: int = 0  # remove finished, unpinned jobs older than this many days (0 = never)
@@ -74,6 +80,11 @@ class Settings:
         self.auto_clean_days = min(max(int(self.auto_clean_days), 0), 3650)
         self.auto_delete_audio = bool(self.auto_delete_audio)
         self.export_dir = str(self.export_dir or "").strip()
+        self.tts_batch = min(max(int(self.tts_batch), 1), 16)
+        self.dub_max_speed = min(max(float(self.dub_max_speed), 1.0), 1.6)
+        self.dub_background = min(max(int(self.dub_background), 0), 100)
+        for name in ("tts_python", "tts_model", "voice_text"):
+            setattr(self, name, str(getattr(self, name) or "").strip())
         for name in ("whisper_model", "vad_model", "llm_model", "llm_url", "llm_bin", "llm_args"):
             setattr(self, name, str(getattr(self, name) or "").strip())
         return self

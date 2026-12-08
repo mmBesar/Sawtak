@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import config as config_mod
 from . import modelscan
+from . import translate as translate_mod
 from .asrbench import _walk, runs_on_this_machine
 from .errors import SawtakError
 
@@ -54,7 +55,12 @@ def probe(binary: Path, flag: str) -> str:
 
 
 def find_working(
-    names: list[str], roots: list[Path], flag: str, explicit: str = "", exclude: Path | None = None
+    names: list[str],
+    roots: list[Path],
+    flag: str,
+    explicit: str = "",
+    exclude: Path | None = None,
+    rank: Callable[[Path], int] | None = None,
 ) -> tuple[Path | None, list[str]]:
     """The first program called one of `names` that really starts here, and why others did not."""
     candidates: list[Path] = [Path(explicit)] if explicit else []
@@ -68,7 +74,7 @@ def find_working(
         if name in files and os.access(folder / name, os.X_OK)
     ]
     candidates += sorted(found)  # same order on every machine, whatever the disk returns first
-    failures, seen = [], set()
+    failures, seen, working = [], set(), []
     for path in candidates:
         if path in seen or not path.is_file() or not runs_on_this_machine(path):
             continue
@@ -76,9 +82,14 @@ def find_working(
             continue  # never use an earlier copy inside the app folder as the source
         seen.add(path)
         why = probe(path, flag)
-        if not why:
+        if why:
+            failures.append(f"{path}: {why}")
+        elif rank is None:
             return path, failures
-        failures.append(f"{path}: {why}")
+        else:
+            working.append(path)
+    if working:
+        return max(working, key=rank), failures  # the newest build wins; ties keep the order
     return None, failures
 
 
@@ -201,7 +212,14 @@ def setup(
         ("whisper", ["whisper-cli", "whisper-cpp"], "--help", whisper),
         ("llama", ["llama-server"], "--version", llama),
     ):
-        found, failures = find_working(names, search, flag, given, exclude=root)
+        found, failures = find_working(
+            names,
+            search,
+            flag,
+            given,
+            exclude=root,
+            rank=translate_mod.build_of if key == "llama" else None,
+        )
         for f in failures:
             say(f"  skipped (does not start here): {f}")
         if not found:

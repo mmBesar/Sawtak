@@ -55,6 +55,10 @@ const T = {
     auto: "تلقائي", a_days: "حذف المهام المنتهية الأقدم من (أيام، 0 = أبداً)", a_audio: "احذف الصوت المؤقت بعد انتهاء كل مهمة", a_export: "انسخ كل ترجمة منتهية إلى مجلد (اتركه فارغاً للإيقاف)",
     del_confirm_sz: "حذف المهمة وكل ملفاتها؟", no_media: "الملف الأصلي محذوف؛ التدقيق والتحرير يعملان بدون فيديو.", trimmed: "تم الحذف",
     glossary: "المصطلحات الإنجليزية", gloss_hint: "سطر لكل مصطلح: العربي كما يُنطق = الإنجليزي الصحيح. يُرسَل للمترجم فقط ما يظهر في الجزء الذي يترجمه.",
+    review_en: "راجع وعدّل الإنجليزية", en_bad: "سطر يحتاج مراجعتك", dub: "ابدأ الدبلجة بصوتك", redub: "أعد الدبلجة", dub_title: "الدبلجة بصوتك",
+    voice_box: "إعداد صوتك", voice_ok: "عينة صوتك جاهزة", voice_none: "لا توجد عينة صوت بعد: ارفع تسجيلاً إنجليزياً لصوتك (10 إلى 20 ثانية، نظيفاً)", voice_upload: "ارفع عينة صوتك",
+    voice_text: "ما يُقال بالضبط في العينة (بالإنجليزية)", voice_py: "بايثون بيئة الصوت (فيها PyTorch)", voice_model: "مجلد نموذج الصوت", voice_bg: "بقاء الصوت الأصلي تحت الدبلجة (%)", voice_speed: "أقصى تسريع لجملة طويلة",
+    voice_missing: "ينقص", dub_loading: "تحميل نموذج الصوت", dub_assembling: "تركيب الصوت", dub_wav: "تنزيل الصوت (WAV)", dub_mp4: "تنزيل الفيديو مدبلجاً", dub_none: "لا توجد ترجمة إنجليزية بعد: أنهِ المرحلة 2 أولاً", dub_slow: "على لوحتك قد تأخذ الدبلجة وقتاً طويلاً (عدة أضعاف مدة الكلام).",
     translate: "ترجم إلى الإنجليزية", retranslate: "أعد الترجمة", download_en: "تنزيل SRT إنجليزي", desc_label: "وصف قصير للفيديو (يساعد المترجم)", desc_ph: "مثال: مراجعة نظام فيدورا ٤٤ وركستيشن على Orange Pi",
     en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 و -np 1 (طلب واحد، ذاكرة أقل). المعالج فقط دائماً إلا إذا اخترت جهازاً بـ -dev.", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
     s2_title: "٢ · الترجمة الإنجليزية", drop2_title: "اسحب ملف SRT عربي هنا", drop2_sub: "أو اضغط للاختيار · أو استخدم ترجمة من المرحلة ١ أدناه", s3_title: "٣ · الدبلجة بصوتك",
@@ -96,6 +100,10 @@ const T = {
     auto: "Automatic", a_days: "Delete finished jobs older than (days, 0 = never)", a_audio: "Delete the temporary audio when a job finishes", a_export: "Copy every finished subtitle to a folder (leave empty to turn off)",
     del_confirm_sz: "Delete this job and all its files?", no_media: "The original file was removed; the audit and editing work without video.", trimmed: "Removed",
     glossary: "English terms", gloss_hint: "One per line: Arabic as spoken = the right English term. Only the terms that appear in the part being translated are sent to the model.",
+    review_en: "Review and edit the English", en_bad: "line(s) need your attention", dub: "Dub in my voice", redub: "Dub again", dub_title: "Dub in your voice",
+    voice_box: "Your voice", voice_ok: "Your voice sample is ready", voice_none: "No voice sample yet: upload an English recording of your voice (10 to 20 seconds, clean)", voice_upload: "Upload your voice sample",
+    voice_text: "Exactly what is said in the sample (English)", voice_py: "Python of the voice environment (has PyTorch)", voice_model: "Voice model folder", voice_bg: "Original sound kept under the dub (%)", voice_speed: "Most a long line may be sped up",
+    voice_missing: "Missing", dub_loading: "Loading the voice model", dub_assembling: "Putting the audio together", dub_wav: "Download audio (WAV)", dub_mp4: "Download dubbed video", dub_none: "No English subtitles yet: finish stage 2 first", dub_slow: "On your board, dubbing can take a long time (several times the length of the speech).",
     translate: "Translate to English", retranslate: "Translate again", download_en: "Download English SRT", desc_label: "A short description of the video (helps the translator)", desc_ph: "e.g. Review of Fedora 44 Workstation on the Orange Pi",
     en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 and -np 1 (one request, less RAM). CPU only unless you choose a device with -dev.", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
     s2_title: "2 · English subtitles", drop2_title: "Drop an Arabic SRT file here", drop2_sub: "or click to choose · or use a stage 1 result below", s3_title: "3 · Dub in your voice",
@@ -373,10 +381,12 @@ function setView(v) {
 function renderStagePanel() {
   $("#stage-title").textContent = tr("s" + view + "_title");
   $("#drop-title").textContent = tr(view === "2" ? "drop2_title" : "drop_title");
+  if (view === "3") $("#stage-title").textContent = tr("dub_title");
   $("#drop-sub").textContent = tr(view === "2" ? "drop2_sub" : "drop_sub");
   $("#file").accept = view === "2" ? ".srt" : "audio/*,video/*,.mkv,.m4a,.wav,.mp3,.mp4,.webm,.ogg,.flac,.srt";
   const three = view === "3";
-  $("#drop").hidden = three; $("#jobs").hidden = three; $("#stage3-note").hidden = !three; $("#stage3-note").textContent = tr("s3_note");
+  $("#drop").hidden = three; $("#jobs").hidden = false; $("#stage3-note").hidden = true;
+  if (three) loadVoice();
   renderModelRow(); renderJobs();
 }
 function renderStages() {
@@ -386,7 +396,7 @@ function renderStages() {
     el("span", { class: "pill tag" + (ready ? " ok" : "") }, tr(ready ? "ready" : "soon")),
     el("h4", {}, el("span", { class: "num" }, String(n)), tr("stage" + n)),
     el("p", {}, tr("p" + n)), el("p", { class: "io" }, tr("in" + n)), el("p", { class: "io" }, tr("out" + n)));
-  root.append(card(1, true), card(2, true), card(3, false));
+  root.append(card(1, true), card(2, true), card(3, true));
 }
 function renderEngine() {
   const e = $("#engine"); const ok = info && info.engines && info.engines.ok;
@@ -433,14 +443,15 @@ function jobCard(j) {
 function renderJobs() {
   const root = $("#jobs"); if (!root) return;
   const old = new Map([...root.children].map((c) => [c.dataset.id, c]));
-  const shown = jobs.filter((j) => (view === "2" ? j.status === "done" : j.source !== "srt"));
+  const shown = jobs.filter((j) => (view === "3" ? j.en && j.en.status === "done" : view === "2" ? j.status === "done" : j.source !== "srt"));
   root.replaceChildren(...shown.map((j) => {
     const prev = old.get(j.id);
-    const card = view === "2" ? jobCard2(j) : jobCard(j);
+    const card = view === "3" ? jobCard3(j) : view === "2" ? jobCard2(j) : jobCard(j);
     if (prev) card.style.animation = "none"; // do not replay the entrance on every progress update
     return card;
   }));
-  if (!shown.length) root.append(el("p", { class: "hint" }, tr(view === "2" ? "no_ar" : "none")));
+  if (!shown.length) root.append(el("p", { class: "hint" }, tr(view === "3" ? "dub_none" : view === "2" ? "no_ar" : "none")));
+  if (view === "3") root.prepend(voiceBox());
 }
 const descDraft = {};
 function jobCard2(j) {
@@ -468,21 +479,81 @@ function jobCard2(j) {
         delete descDraft[j.id]; const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd);
       } catch (e) { toast(e.message); }
     } }, tr(en.status === "done" ? "retranslate" : "translate")));
-  if (en.status === "done") btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")));
+  if (en.status === "done") btns.append(el("button", { class: "btn primary", onclick: () => openAudit(j.id, "en") }, tr("review_en")),
+    el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")));
   btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => openLog(j) }, tr("log")),
     el("a", { class: "btn ghost", href: `/api/jobs/${j.id}/srt` }, tr("download")));
   card.append(btns);
   return card;
 }
+let voice = null;
+async function loadVoice() { try { voice = await api("/api/voice"); } catch (e) { voice = null; } if (view === "3") renderJobs(); }
+function voiceBox() {
+  const v = voice || {}, s = (info && info.settings) || {};
+  const save = async (k, val) => { try { await putSettings({ [k]: val }); await loadVoice(); toast(tr("saved")); } catch { toast(tr("failed")); } };
+  const text = (label, key, ph, mono) => el("div", { class: "field" }, el("label", {}, label),
+    el("input", { type: "text", class: "num" + (mono ? " mono" : ""), dir: "auto", placeholder: ph || "", value: s[key] || "", onchange: (e) => save(key, e.target.value.trim()) }));
+  const file = el("input", { type: "file", accept: "audio/*,video/*", hidden: true, onchange: async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { await api("/api/voice", { method: "POST", body: f }); await loadVoice(); toast(tr("saved")); } catch (err) { toast(err.message); }
+  } });
+  const miss = [];
+  if (!v.reference) miss.push(tr("voice_upload")); if (!v.python) miss.push(tr("voice_py")); if (!v.model) miss.push(tr("voice_model")); if (v.ffmpeg === false) miss.push("ffmpeg");
+  const box = el("div", { class: "job" },
+    el("div", { class: "job-head" }, el("div", { class: "job-name" }, tr("voice_box")),
+      el("span", { class: "pill " + (v.ready ? "ok" : "bad") }, v.ready ? tr("ready") : tr("voice_missing"))),
+    el("p", { class: "hint" }, v.reference ? tr("voice_ok") : tr("voice_none")),
+    el("div", { class: "row" }, file, el("button", { class: "btn", onclick: () => file.click() }, tr("voice_upload")),
+      v.reference ? el("audio", { controls: true, src: "/api/voice/sample?" + Date.now(), style: "height:2.2rem" }) : null),
+    text(tr("voice_text"), "voice_text", "Hello, this is my voice...", false),
+    text(tr("voice_py"), "tts_python", v.python || "/mnt/data/ai/tts-test/.venv/bin/python", true),
+    text(tr("voice_model"), "tts_model", v.model || "", true),
+    el("div", { class: "field" }, el("label", {}, tr("voice_bg")),
+      el("input", { type: "number", class: "num", min: "0", max: "100", value: String(s.dub_background ?? 0), onchange: (e) => save("dub_background", Number(e.target.value)) })),
+    el("div", { class: "field" }, el("label", {}, tr("voice_speed")),
+      el("input", { type: "number", class: "num", min: "1", max: "1.6", step: "0.05", value: String(s.dub_max_speed ?? 1.3), onchange: (e) => save("dub_max_speed", Number(e.target.value)) })));
+  if (miss.length && voice) box.append(el("div", { class: "err" }, tr("voice_missing") + ": " + miss.join(" · ")));
+  box.append(el("p", { class: "hint" }, tr("dub_slow")));
+  return box;
+}
+function jobCard3(j) {
+  const d = j.dub || {}, busy = d.status === "queued" || d.status === "running";
+  const card = el("div", { class: "job", "data-id": j.id },
+    el("div", { class: "job-head" }, el("div", { class: "job-name ar", dir: "auto" }, j.name),
+      el("span", { class: "pill " + (d.status === "done" ? "ok" : d.status === "error" ? "bad" : "") }, d.status ? tr(d.status) : "—")));
+  if (busy) {
+    const loading = d.note === "loading", first = !loading && !d.pct;
+    card.append(el("div", { class: "bar" + (loading || first ? " busy" : "") }, el("i", { style: `width:${d.pct || 0}%` })),
+      el("div", { class: "eta" }, loading ? tr("dub_loading") + "…" : d.note === "assembling" ? tr("dub_assembling") + "…" : `${d.note || ""}${d.eta ? " · " + tr("eta") + ": " + fmtEta(d.eta) : ""}`));
+  }
+  if (d.status === "error") card.append(el("div", { class: "err", dir: "ltr" }, d.error));
+  if (d.status === "done") {
+    card.append(d.video ? el("video", { controls: true, playsinline: true, src: `/api/jobs/${j.id}/dub?kind=mp4`, style: "width:100%;max-height:50vh;border-radius:10px;margin-top:.6rem" })
+      : el("audio", { controls: true, src: `/api/jobs/${j.id}/dub?kind=wav`, style: "width:100%;margin-top:.6rem" }));
+  }
+  const btns = el("div", { class: "row", style: "margin-top:.8rem" },
+    el("button", { class: "btn" + (d.status === "done" ? "" : " primary"), disabled: busy || !(voice && voice.ready), onclick: async () => {
+      try { const upd = await api(`/api/jobs/${j.id}/dub`, { method: "POST", body: "{}" });
+        const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd); } catch (e) { toast(e.message); }
+    } }, tr(d.status === "done" ? "redub" : "dub")),
+    el("button", { class: "btn", onclick: () => openAudit(j.id, "en") }, tr("review_en")));
+  if (d.status === "done") {
+    btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/dub?kind=wav`, download: "" }, tr("dub_wav")));
+    if (d.video) btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/dub?kind=mp4`, download: "" }, tr("dub_mp4")));
+  }
+  btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => openLog(j) }, tr("log")));
+  card.append(btns);
+  return card;
+}
 function follow(job) {
-  const enBusy = job.en && ["queued", "running"].includes(job.en.status);
+  const enBusy = ["en", "dub"].some((k) => job[k] && ["queued", "running"].includes(job[k].status));
   if (sources[job.id] || !(["queued", "running"].includes(job.status) || enBusy)) return;
   const es = new EventSource(`/api/jobs/${job.id}/events`); sources[job.id] = es;
   es.onmessage = (m) => {
     const j = JSON.parse(m.data); const i = jobs.findIndex((x) => x.id === j.id);
     if (i >= 0) jobs[i] = j; else jobs.unshift(j);
     renderJobs();
-    const busy = ["queued", "running"].includes(j.status) || (j.en && ["queued", "running"].includes(j.en.status));
+    const busy = ["queued", "running"].includes(j.status) || ["en", "dub"].some((k) => j[k] && ["queued", "running"].includes(j[k].status));
     if (!busy) { es.close(); delete sources[j.id]; }
   };
   es.onerror = () => { es.close(); delete sources[job.id]; };
@@ -514,14 +585,16 @@ $("#file").onchange = (e) => { if (e.target.files[0]) upload(e.target.files[0]);
 drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) upload(f); });
 
 // ---------------------------------------------------------------- the audit editor
-let cur = null, cues = [], dirty = false, activeIdx = -1;
+let cur = null, cues = [], dirty = false, activeIdx = -1, cueLang = "ar";
 const video = $("#video");
 
-async function openAudit(id) {
+async function openAudit(id, lang = "ar") {
   try {
-    const [job, data] = await Promise.all([api(`/api/jobs/${id}`), api(`/api/jobs/${id}/cues`)]);
+    cueLang = lang;
+    const [job, data] = await Promise.all([api(`/api/jobs/${id}`), api(`/api/jobs/${id}/cues?lang=${lang}`)]);
     cur = job; cues = data.cues; dirty = false; activeIdx = -1;
-    $("#audit-title").textContent = job.name; $("#audit-dl").href = `/api/jobs/${id}/srt`;
+    $("#audit-title").textContent = job.name; $("#audit-dl").href = `/api/jobs/${id}/srt?lang=${lang}`;
+    $("#overlay").dir = lang === "en" ? "ltr" : "rtl"; $("#overlay").classList.toggle("ar", lang !== "en");
     if (job.media) video.src = `/api/jobs/${id}/media`; else { video.removeAttribute("src"); video.load(); toast(tr("no_media")); }
     $("#suggest").hidden = true; $("#saved").hidden = true;
     watchPreview(job);
@@ -609,13 +682,14 @@ function fit(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 +
 function renderCues() {
   const root = $("#cues"); root.replaceChildren();
   cues.forEach((c, i) => {
-    const ta = el("textarea", { class: "ar", dir: "rtl", rows: "1", spellcheck: "false" }); ta.value = c.text;
+    const en = cueLang === "en";
+    const ta = el("textarea", { class: en ? "" : "ar", dir: en ? "ltr" : "rtl", rows: "1", spellcheck: en ? "true" : "false" }); ta.value = c.text;
     ta.addEventListener("input", () => { c.text = ta.value; dirty = true; fit(ta); if (i === activeIdx) updateOverlay(); });
     ta.addEventListener("focus", () => { video.currentTime = c.start + 0.01; });
     const chips = el("div", { class: "chips" }, (c.changes || []).map((ch) => el("button", { class: "chip ar", title: tr("revert"),
       onclick: (e) => { if (ta.value.includes(ch.after)) { ta.value = ta.value.replace(ch.after, ch.before); c.text = ta.value; dirty = true; fit(ta); e.target.remove(); } } },
       `${ch.before} ← ${ch.after}`)));
-    const row = el("div", { class: "cue", "data-i": i },
+    const row = el("div", { class: "cue" + (c.bad ? " flag" : ""), "data-i": i },
       el("button", { class: "time", onclick: () => { video.currentTime = c.start + 0.01; video.play(); } }, fmtTime(c.start)),
       el("div", {}, ta, chips));
     root.append(row); requestAnimationFrame(() => fit(ta));
@@ -636,7 +710,7 @@ video.addEventListener("timeupdate", () => {
 });
 async function saveCues(quiet) {
   try {
-    const r = await api(`/api/jobs/${cur.id}/cues`, { method: "PUT", body: JSON.stringify({ cues: cues.map(({ start, end, text }) => ({ start, end, text })) }) });
+    const r = await api(`/api/jobs/${cur.id}/cues?lang=${cueLang}`, { method: "PUT", body: JSON.stringify({ cues: cues.map(({ start, end, text }) => ({ start, end, text })) }) });
     dirty = false;
     if (!quiet) { const s = $("#saved"); s.hidden = false; setTimeout(() => (s.hidden = true), 1800); showSuggestions(r.suggestions || []); }
   } catch (e) { toast(tr("failed") + ": " + e.message); }

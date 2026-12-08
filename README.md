@@ -221,3 +221,12 @@ disk, so no second 6 GB copy):
   --model /mnt/data/ai/llama/models/gemma-4-E4B-it-Q6_K.gguf \
   --model /mnt/data/ai/models/tts/Qwen3-TTS-12Hz-0.6B-Base
 ```
+
+## Stage 3: the dub in your voice
+
+Open the third stage, upload a clean English recording of your voice (10 to 20 seconds) and type
+exactly what you say in it. Point Sawtak to the voice environment (a Python with PyTorch and
+`qwen-tts`; Sawtak itself needs none) and the Qwen3-TTS Base model folder, then press **Dub**.
+Every English line is spoken in your voice, sped up a little only if it is too long for its slot,
+and placed at its subtitle time. You get `dub.en.wav` and, for a video, a copy with the new audio.
+Review and edit the English first with **Review and edit the English** in stage 2.
