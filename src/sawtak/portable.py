@@ -96,8 +96,8 @@ def _libraries(binary: Path, with_vulkan: bool) -> list[Path]:
     for m in re.finditer(r"^\s*(\S+) => (/\S+)", out, re.M):
         if not m.group(2).startswith(SYSTEM_LIB_DIRS):
             wanted.setdefault(m.group(1), Path(m.group(2)))
-    if not with_vulkan:
-        wanted = {k: v for k, v in wanted.items() if "vulkan" not in k.lower()}
+    # every library the program is linked against is copied (a build links Vulkan directly and
+    # will not start without it); `--device none` keeps the GPU unused at run time anyway
     return list(wanted.values())
 
 
@@ -125,6 +125,8 @@ def adopt_model(source: Path, models_dir: Path, say: Callable[[str], None] = pri
     is a real copy. The original is never changed or removed.
     """
     source = Path(source).expanduser().resolve()
+    if not source.exists():
+        raise SawtakError(f"{source}: no such file. Check the name with: ls {source.parent}")
     if source.is_dir():
         kind = "tts"
     else:
@@ -214,7 +216,10 @@ def setup(
     #    folders you point at (those stay where they are)
     (root / "models").mkdir(exist_ok=True)
     for model in model_files or []:
-        adopt_model(model, root / "models", say)
+        try:
+            adopt_model(model, root / "models", say)
+        except SawtakError as exc:  # one wrong path must not stop the whole setup
+            say(f"WARNING: {exc}")
     if models:
         extra = [Path(m).expanduser().resolve() for m in models]
     elif model_files:

@@ -48,7 +48,7 @@ def test_setup_copies_engines_that_work_and_writes_a_config(tmp_path, machine):
     llama = root / "engines" / "llama"
     assert (llama / "llama-server").is_file() and (llama / "libggml.so.1").is_file()
     assert (llama / "libggml.so").is_symlink()  # links stay links
-    assert not (llama / "libggml-vulkan.so.1").exists()  # the GPU libraries are left behind
+    assert (llama / "libggml-vulkan.so.1").exists()  # every linked library comes along
     assert any("does not start here" in line and "a-portable" in line for line in said)
     assert (
         cfg.llama == llama / "llama-server" and cfg.whisper == root / "engines/whisper/whisper-cli"
@@ -166,5 +166,8 @@ def test_models_are_put_inside_the_folder_without_a_second_copy(tmp_path, machin
     assert (root / "models" / "llm" / gguf.name).stat().st_ino == gguf.stat().st_ino  # hard link
     assert (root / "models" / "tts" / "voice-model" / "model.safetensors").is_file()
     assert cfg.models == [root / "models"]
+    (tmp_path / "notes.txt").write_text("x")
     with pytest.raises(Exception, match="not a model"):
-        portable.adopt_model(tmp_path / "nothing.txt", root / "models")
+        portable.adopt_model(tmp_path / "notes.txt", root / "models")
+    with pytest.raises(Exception, match="no such file"):
+        portable.adopt_model(tmp_path / "nothing.gguf", root / "models")
