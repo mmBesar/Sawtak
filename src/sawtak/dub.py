@@ -80,7 +80,9 @@ def find_voice_python(
     for cand in (settings.tts_python, os.environ.get("SAWTAK_TTS_PYTHON", "")):
         if cand and Path(cand).is_file():
             return Path(cand)
-    for cand in _voice_envs([home.parent, *(roots or [])]):  # found by itself: nothing to type
+    for cand in _voice_envs(
+        [home.parent.parent, home.parent, *(roots or [])]
+    ):  # found by itself: nothing to type
         if cand.is_file():
             return cand
     return None

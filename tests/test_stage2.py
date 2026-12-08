@@ -77,7 +77,7 @@ def test_missing_lines_are_asked_again_and_hopeless_ones_flagged(fake_llm):
     state["drop"] = {"2"}
     out, flagged = translate.translate_cues(cues, client.chat, [], batch_size=10)
     assert [c.text for c in out] == ["EN1", "EN2", "EN3"] and flagged == [] and len(seen) == 2
-    out, flagged = translate.translate_cues(cues, lambda _p: "nothing useful", [], batch_size=10)
+    out, flagged = translate.translate_cues(cues, lambda _p: "", [], batch_size=10)
     assert flagged == [1, 2, 3] and all(c.text == "" for c in out)
 
 

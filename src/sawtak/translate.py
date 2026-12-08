@@ -114,6 +114,36 @@ def build_prompt(
 _ARABIC = re.compile("[\u0600-\u06ff]")
 
 
+_EASTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+
+
+def _numbers(text: str) -> set[str]:
+    return set(re.findall(r"\d+", text.translate(_EASTERN)))
+
+
+def fragment_prompt(before: str, line: str, after: str, description: str = "") -> str:
+    """Last try for a stubborn line: it is a PIECE of a sentence, say so, show its neighbours."""
+    return (
+        "Translate ONE subtitle from Egyptian Arabic to English. It is only a piece of a longer "
+        "sentence, so a short, incomplete English phrase is correct. Keep technical names "
+        "(Btrfs, EXT4, Linux commands) exactly as written and keep every number. "
+        "Reply with the English only: no Arabic, no explanation, no numbering.\n"
+        + (f"Video: {description}\n" if description else "")
+        + f"Arabic before (context only): {before or '-'}\n"
+        + f"Arabic after (context only): {after or '-'}\n"
+        + f"Translate this piece:\n{line}"
+    )
+
+
+def clean_single(reply: str) -> str:
+    reply = _THINK.sub("", reply).replace("```", "").strip()
+    for line in reply.splitlines():
+        line = re.sub(r"^\s*\d+\s*[:.)-]\s*", "", line).strip().strip('"')
+        if line:
+            return line
+    return ""
+
+
 def looks_bad(english: str, arabic: str) -> bool:
     """A translation that cannot be right: empty, still Arabic, stuck repeating, or far too long."""
     if not english.strip() or _ARABIC.search(english):
@@ -124,6 +154,8 @@ def looks_bad(english: str, arabic: str) -> bool:
             grams = [tuple(words[i : i + n]) for i in range(len(words) - n + 1)]
             if max(grams.count(g) for g in set(grams)) >= limit:
                 return True
+    if _numbers(arabic) - _numbers(english):
+        return True  # a number was lost or changed (2028 -> 208)
     return len(english) > 4 * len(arabic) + 40
 
 
@@ -361,6 +393,13 @@ def translate_cues(
                     got[n] = alone[n]
                 elif n not in got:
                     got[n] = alone.get(n, "")
+            if not got.get(n) or looks_bad(got[n], c.text):
+                i = n - 1  # the stubborn line: show it with its neighbours as a fragment
+                before = cues[i - 1].text if i > 0 else ""
+                after = cues[i + 1].text if i + 1 < len(cues) else ""
+                last = clean_single(chat(fragment_prompt(before, c.text, after, description)))
+                if last and not looks_bad(last, c.text):
+                    got[n] = last
             if not got.get(n) or looks_bad(got[n], c.text):
                 flagged.append(n)  # a human must look at this one (it is shown in the editor)
                 if _ARABIC.search(got.get(n, "")):

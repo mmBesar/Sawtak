@@ -155,6 +155,24 @@ def test_stuck_or_arabic_lines_are_retried_then_flagged():
     english, flagged = translate.translate_cues(cues, lambda _p: "1: أما EXT4", [], "")
     assert flagged == [1] and english[0].text == ""
 
+    # a stubborn fragment gets a last try that shows its neighbours
+    two = [translate.srt.Cue(0, 2, "وبالنسبة ل Btrfs في"), translate.srt.Cue(2, 4, "تحسينات")]
+    seen: list[str] = []
+
+    def chat2(prompt: str) -> str:
+        seen.append(prompt)
+        if "Translate this piece" in prompt:
+            return "As for Btrfs, in"
+        return "1:\n2: improvements"
+
+    english, flagged = translate.translate_cues(two, chat2, [], "")
+    assert english[0].text == "As for Btrfs, in" and flagged == []
+
+
+def test_a_lost_number_is_caught():
+    assert translate.looks_bad("remove it in January 208", "لإزالته في يناير 2028")
+    assert not translate.looks_bad("remove it in January 2028", "لإزالته في يناير ٢٠٢٨")
+
 
 def test_english_editing_is_saved_and_wins(tmp_path):
     from urllib.request import Request, urlopen
