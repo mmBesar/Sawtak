@@ -259,3 +259,26 @@ def test_builtin_glossary_reaches_an_old_glossary_file(tmp_path):
     (tmp_path / "glossary.txt").write_text("لينكس = GNU/Linux\n", encoding="utf-8")
     pairs = dict(translate.effective_glossary(tmp_path))
     assert pairs["لينكس"] == "GNU/Linux" and pairs["إهمال"] == "deprecation"
+
+
+def test_translating_again_replaces_old_english_edits(tmp_path):
+    from urllib.request import Request, urlopen
+
+    from sawtak.server import start_in_thread
+    from sawtak.transcribe import Engines
+
+    httpd, base, app = start_in_thread(
+        tmp_path / "home", lambda: Engines(Path("/bin/true"), Path("/x"))
+    )
+    try:
+        job = app.store.create("a.mp3")["id"]
+        folder = app.store.dir(job)
+        (folder / "ar.auto.srt").write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\nمرحبا\n", encoding="utf-8"
+        )
+        (folder / "en.reviewed.srt").write_text(EN, encoding="utf-8")
+        urlopen(Request(f"{base}/api/jobs/{job}/translate", method="POST", data=b"{}")).read()
+        assert not (folder / "en.reviewed.srt").exists()
+        assert (folder / "en.reviewed.backup.srt").is_file()
+    finally:
+        httpd.shutdown()

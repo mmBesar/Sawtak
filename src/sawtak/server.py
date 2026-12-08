@@ -310,6 +310,9 @@ def make_handler(app: App):
                     raise SawtakError("already translating")
                 translate.source_srt(app.store, job_id)  # fails clearly if there is no Arabic yet
                 data = json.loads(self._body() or b"{}")
+                old = app.store.dir(job_id) / "en.reviewed.srt"
+                if old.is_file():  # a new translation replaces the old edits (kept as a backup)
+                    old.replace(old.with_name("en.reviewed.backup.srt"))
                 app.store.update(job_id, description=str(data.get("description", ""))[:1000],
                                  en={"status": "queued", "pct": 0, "note": "", "error": "",
                                      "model": ""})  # fmt: skip
