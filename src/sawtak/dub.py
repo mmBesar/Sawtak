@@ -13,6 +13,7 @@ Everything is plain files in the job folder, so a stopped dub resumes where it w
 from __future__ import annotations
 
 import array
+import hashlib
 import json
 import os
 import shutil
@@ -267,8 +268,20 @@ def run_dub(
         lines = lines_of(english_srt(folder), pronounce.load(home))
         if not lines:
             raise SawtakError("the English subtitles are empty")
-        (folder / "dub").mkdir(exist_ok=True)
-        (folder / "dub" / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
+        work = folder / "dub"
+        work.mkdir(exist_ok=True)
+        # Spoken lines are kept only to RESUME an interrupted dub of exactly the same text, voice
+        # and settings. A finished dub, or any change, starts clean (else old audio is reused).
+        signature = hashlib.sha256(
+            json.dumps([lines, settings.tts_dtype, settings.voice_text,
+                        reference(home).stat().st_mtime_ns]).encode()
+        ).hexdigest()  # fmt: skip
+        mark = work / "signature.txt"
+        if (work / "finished").exists() or not mark.is_file() or mark.read_text() != signature:
+            for old in [*work.glob("line_*.wav"), work / "finished"]:
+                old.unlink(missing_ok=True)
+        mark.write_text(signature)
+        (work / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
         cmd = [info["python"], str(WORKER), "--model", info["model"], "--ref", str(reference(home)),
                "--ref-text", settings.voice_text, "--lines", str(folder / "dub" / "lines.json"),
                "--out", str(folder / "dub"), "--threads", str(settings.threads),
@@ -315,6 +328,7 @@ def run_dub(
         spoken = sum(wav_seconds(f) for f in (folder / "dub").glob("line_*.wav")
                      if ".fast" not in f.name)  # fmt: skip
         took = time.time() - started
+        (folder / "dub" / "finished").write_text("done")
         factor = took / max(spoken, 1)
         store.log(
             job_id,

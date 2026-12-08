@@ -282,3 +282,18 @@ def test_translating_again_replaces_old_english_edits(tmp_path):
         assert (folder / "en.reviewed.backup.srt").is_file()
     finally:
         httpd.shutdown()
+
+
+@needs_ffmpeg
+def test_dubbing_again_after_a_change_does_not_reuse_old_audio(ready):
+    store, home, models = ready
+    job = store.create("x.mp3")["id"]
+    folder = store.dir(job)
+    (folder / "en.auto.srt").write_text(EN, encoding="utf-8")
+    run = settings.load(home)
+    dub.run_dub(store, job, run, [models])
+    first = (folder / "dub" / "line_1.wav").stat().st_mtime_ns
+    (folder / "en.reviewed.srt").write_text(EN.replace("Hello there.", "Hi."), encoding="utf-8")
+    dub.run_dub(store, job, run, [models])
+    assert (folder / "dub" / "line_1.wav").stat().st_mtime_ns != first
+    assert store.get(job)["dub"]["status"] == "done"
