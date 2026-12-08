@@ -609,6 +609,9 @@ def free_port(host: str, wanted: int, tries: int = 50) -> int:
 
     for port in range(wanted, wanted + tries):
         with socket.socket() as probe:
+            # same setting as the real server: a port that is only "cooling down" after the last
+            # Sawtak was stopped is free (without this, every restart moved to the next port)
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 probe.bind((host, port))
             except OSError:

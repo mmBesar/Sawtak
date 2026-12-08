@@ -282,3 +282,20 @@ def test_the_next_lines_are_sent_as_context_and_style_rules_are_in_the_prompt(fa
     )
     assert "Lines that come next" not in seen[2]  # the last line has nothing after it
     assert "lowercase" in seen[0] and "cp, mv, rm" in seen[0]
+
+
+def test_a_port_that_was_just_used_is_still_free():
+    import socket
+
+    from sawtak.server import free_port
+
+    with socket.socket() as first:
+        first.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        first.bind(("127.0.0.1", 0))
+        first.listen()
+        port = first.getsockname()[1]
+        client = socket.create_connection(("127.0.0.1", port))
+        conn, _ = first.accept()
+        conn.close()  # the side that closes first keeps the port in TIME_WAIT
+        client.close()
+    assert free_port("127.0.0.1", port) == port
