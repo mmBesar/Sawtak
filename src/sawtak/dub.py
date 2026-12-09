@@ -234,17 +234,41 @@ def english_srt(folder: Path) -> Path:
     raise SawtakError("translate to English first (Stage 2)")
 
 
-def lines_of(path: Path, said: dict[str, str] | None = None) -> list[dict]:
-    cues = srt.parse(path.read_text(encoding="utf-8"))
+def _continues(prev: srt.Cue, nxt: srt.Cue, joined: str) -> bool:
+    """Does `nxt` carry on the sentence that `prev` started? (Sawtak writes a continuing line
+    in lowercase, and a new sentence with a capital.)"""
+    first = next((ch for ch in nxt.text if ch.isalpha()), "a")
+    return (
+        not prev.text.rstrip().endswith((".", "!", "?"))
+        and not first.isupper()
+        and nxt.start - prev.end < 1.0
+        and len(joined) + len(nxt.text) < 220
+    )
+
+
+def lines_of(path: Path, said: dict[str, str] | None = None, join: bool = True) -> list[dict]:
+    """What to speak: whole sentences (lines joined) or, with join=False, one line at a time.
+    `n` is the number of the first subtitle of the piece; `start`/`slot` come from its cues."""
+    everything = srt.parse(path.read_text(encoding="utf-8"))
+    numbers = {id(c): i + 1 for i, c in enumerate(everything)}
+    cues = [c for c in everything if c.text.strip()]
+    groups: list[list[srt.Cue]] = []
+    for c in cues:
+        if join and groups and _continues(groups[-1][-1], c, " ".join(x.text for x in groups[-1])):
+            groups[-1].append(c)
+        else:
+            groups.append([c])
     out = []
-    for i, c in enumerate(cues):
-        if not c.text.strip():
-            continue
-        nxt = cues[i + 1].start if i + 1 < len(cues) else c.end + 1.0
-        slot = max(c.end - c.start, min(nxt - c.start, (c.end - c.start) * 1.25))
-        text = " ".join(c.text.split())
-        out.append({"n": i + 1, "text": text, "say": pronounce.spoken(text, said or {}),
-                    "start": c.start, "slot": round(slot, 3)})  # fmt: skip
+    for i, g in enumerate(groups):
+        text = " ".join(" ".join(x.text for x in g).split())
+        if join and not text.endswith((".", "!", "?", ",")):
+            text += "."  # a full stop makes the voice finish the thought
+        start, end = g[0].start, g[-1].end
+        nxt = groups[i + 1][0].start if i + 1 < len(groups) else end + 1.0
+        slot = max(end - start, min(nxt - start, (end - start) * 1.25))
+        out.append({"n": numbers.get(id(g[0]), i + 1), "text": text,
+                    "say": pronounce.spoken(text, said or {}), "start": start,
+                    "slot": round(slot, 3)})  # fmt: skip
     return out
 
 
@@ -265,7 +289,7 @@ def run_dub(
             )
             missing = [k for k, v in needs if not v]
             raise SawtakError("Stage 3 needs " + ", ".join(missing) + ". See Settings.")
-        lines = lines_of(english_srt(folder), pronounce.load(home))
+        lines = lines_of(english_srt(folder), pronounce.load(home), settings.dub_join)
         if not lines:
             raise SawtakError("the English subtitles are empty")
         work = folder / "dub"
@@ -273,7 +297,7 @@ def run_dub(
         # Spoken lines are kept only to RESUME an interrupted dub of exactly the same text, voice
         # and settings. A finished dub, or any change, starts clean (else old audio is reused).
         signature = hashlib.sha256(
-            json.dumps([lines, settings.tts_dtype, settings.voice_text,
+            json.dumps([lines, settings.tts_dtype, settings.tts_temperature, settings.voice_text,
                         reference(home).stat().st_mtime_ns]).encode()
         ).hexdigest()  # fmt: skip
         mark = work / "signature.txt"
@@ -285,7 +309,8 @@ def run_dub(
         cmd = [info["python"], str(WORKER), "--model", info["model"], "--ref", str(reference(home)),
                "--ref-text", settings.voice_text, "--lines", str(folder / "dub" / "lines.json"),
                "--out", str(folder / "dub"), "--threads", str(settings.threads),
-               "--batch", str(settings.tts_batch), "--dtype", settings.tts_dtype]  # fmt: skip
+               "--batch", str(settings.tts_batch), "--dtype", settings.tts_dtype,
+               "--temperature", str(settings.tts_temperature)]  # fmt: skip
         store.log(job_id, "--- dubbing: " + " ".join(cmd))
         store.update(job_id, dub={**store.get(job_id)["dub"], "note": "loading"})
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "TOKENIZERS_PARALLELISM": "false"}

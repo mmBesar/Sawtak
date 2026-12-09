@@ -39,6 +39,7 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--batch", type=int, default=4)
     ap.add_argument("--dtype", default="float32")
+    ap.add_argument("--temperature", type=float, default=0.7)
     args = ap.parse_args()
 
     lines = json.loads(Path(args.lines).read_text(encoding="utf-8"))
@@ -65,7 +66,8 @@ def main() -> int:
         texts = [x.get("say") or x["text"] for x in batch]
         wavs, sr = model.generate_voice_clone(
             text=texts, language="English", voice_clone_prompt=prompt,
-            max_new_tokens=cap_for(texts),
+            max_new_tokens=cap_for(texts), temperature=args.temperature,
+            subtalker_temperature=args.temperature,
         )  # fmt: skip
         for x, w in zip(batch, wavs, strict=True):
             sf.write(out / f"line_{x['n']}.wav", w, sr)

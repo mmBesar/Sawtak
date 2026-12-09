@@ -61,6 +61,8 @@ class Settings:
     tts_model: str = ""  # Qwen3-TTS Base model folder; empty = automatic
     voice_text: str = ""  # exactly what is said in your voice sample
     tts_dtype: str = "float32"  # float32 (safest) or bfloat16 (may be faster on this CPU)
+    tts_temperature: float = 0.7  # lower = steadier voice and accent, higher = more varied
+    dub_join: bool = True  # speak whole sentences (True) or one subtitle line at a time
     tts_batch: int = 4  # lines spoken together (faster, uses more RAM)
     dub_max_speed: float = 1.3  # a long line may be sped up at most this much
     dub_background: int = 0  # how loud the original sound stays under the dub, percent
@@ -82,6 +84,8 @@ class Settings:
         self.auto_delete_audio = bool(self.auto_delete_audio)
         self.export_dir = str(self.export_dir or "").strip()
         self.tts_dtype = self.tts_dtype if self.tts_dtype in ("float32", "bfloat16") else "float32"
+        self.tts_temperature = min(max(float(self.tts_temperature), 0.1), 1.0)
+        self.dub_join = bool(self.dub_join)
         self.tts_batch = min(max(int(self.tts_batch), 1), 16)
         self.dub_max_speed = min(max(float(self.dub_max_speed), 1.0), 1.6)
         self.dub_background = min(max(int(self.dub_background), 0), 100)

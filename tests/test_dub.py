@@ -34,6 +34,7 @@ ap.add_argument("script")
 ap.add_argument("--model"); ap.add_argument("--ref"); ap.add_argument("--ref-text", default="")
 ap.add_argument("--lines"); ap.add_argument("--out"); ap.add_argument("--threads")
 ap.add_argument("--batch"); ap.add_argument("--dtype", default="float32")
+ap.add_argument("--temperature")
 a = ap.parse_args()
 lines = json.loads(Path(a.lines).read_text())
 Path(a.out).mkdir(exist_ok=True)
@@ -249,7 +250,7 @@ def test_words_are_said_the_way_a_voice_can_read_them():
 
     said = pronounce.parse("Btrfs = Butter F S\nF-Sync = F sync")
     assert pronounce.spoken("Btrfs and EXT4 got faster F-Sync", said) == (
-        "Butter F S and E X T 4 got faster F sync"
+        "Butter F S and E X T four got faster F sync"
     )
     assert pronounce.spoken("data = journal", {}) == "data equals journal"
     assert pronounce.spoken("A PCI card", {}) == "A P C I card"
@@ -297,3 +298,30 @@ def test_dubbing_again_after_a_change_does_not_reuse_old_audio(ready):
     dub.run_dub(store, job, run, [models])
     assert (folder / "dub" / "line_1.wav").stat().st_mtime_ns != first
     assert store.get(job)["dub"]["status"] == "done"
+
+
+def test_years_and_numbers_are_said_as_words():
+    from sawtak import pronounce
+
+    assert pronounce.spoken("in January 2028", {}) == "in January twenty twenty eight"
+    assert (
+        pronounce.spoken("in 2005 and 1999", {}) == "in two thousand five and nineteen ninety nine"
+    )
+    assert pronounce.spoken("five times, 40 cores", {}) == "five times, forty cores"
+    assert pronounce.spoken("version 6.18", {}) == "version 6.18"  # a dotted number is left alone
+
+
+def test_lines_of_one_sentence_are_spoken_together(tmp_path):
+    p = tmp_path / "en.srt"
+    p.write_text(
+        "1\n00:00:00,000 --> 00:00:02,000\nBtrfs and EXT4 got improvements\n\n"
+        "2\n00:00:02,000 --> 00:00:04,000\nespecially in read and write\n\n"
+        "3\n00:00:04,000 --> 00:00:05,000\nAnd for Btrfs in\n\n"
+        "4\n00:00:05,000 --> 00:00:06,000\ncertain tests.\n",
+        encoding="utf-8",
+    )
+    joined = dub.lines_of(p)
+    assert [x["n"] for x in joined] == [1, 3]
+    assert joined[0]["text"] == "Btrfs and EXT4 got improvements especially in read and write."
+    assert joined[0]["start"] == 0 and joined[0]["slot"] >= 4.0
+    assert len(dub.lines_of(p, join=False)) == 4
