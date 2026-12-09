@@ -242,7 +242,7 @@ def _continues(prev: srt.Cue, nxt: srt.Cue, joined: str) -> bool:
         not prev.text.rstrip().endswith((".", "!", "?"))
         and not first.isupper()
         and nxt.start - prev.end < 1.0
-        and len(joined) + len(nxt.text) < 220
+        and len(joined) + len(nxt.text) < 150
     )
 
 
