@@ -60,6 +60,9 @@ class Settings:
     tts_python: str = ""  # Python of the voice environment (PyTorch); empty = automatic
     tts_model: str = ""  # Qwen3-TTS Base model folder; empty = automatic
     voice_text: str = ""  # exactly what is said in your voice sample
+    whisper_prompt: bool = (
+        True  # give Whisper the channel vocabulary so it spells technical names right
+    )
     tts_dtype: str = "float32"  # float32 (safest) or bfloat16 (may be faster on this CPU)
     tts_temperature: float = 0.7  # lower = steadier voice and accent, higher = more varied
     dub_join: bool = True  # speak whole sentences (True) or one subtitle line at a time
@@ -86,6 +89,7 @@ class Settings:
         self.tts_dtype = self.tts_dtype if self.tts_dtype in ("float32", "bfloat16") else "float32"
         self.tts_temperature = min(max(float(self.tts_temperature), 0.1), 1.0)
         self.dub_join = bool(self.dub_join)
+        self.whisper_prompt = bool(self.whisper_prompt)
         self.tts_batch = min(max(int(self.tts_batch), 1), 16)
         self.dub_max_speed = min(max(float(self.dub_max_speed), 1.0), 1.6)
         self.dub_background = min(max(int(self.dub_background), 0), 100)

@@ -35,6 +35,7 @@ const T = {
     st_prepare: "تجهيز الصوت", st_transcribe: "التفريغ", st_terms: "تصحيح المصطلحات", st_write: "كتابة الترجمة",
     open_audit: "فتح التدقيق", del: "حذف", eta: "المتبقي تقريباً", loading_model: "جارٍ تحميل النموذج", fixes: "تصحيح", subs: "ترجمة",
     audit_hint: "اضغط على الوقت للقفز إلى اللحظة. الكلمات الصفراء صححها القاموس تلقائياً، اضغط عليها للتراجع.",
+    whisper_prompt: "علّم ويسبر مصطلحات القناة (يكتب Btrfs وsystemd بشكل صحيح)",
     suggest: "أضف إلى القاموس؟", terms_hint: "سطر لكل قاعدة: الخطأ = الصواب. تُطبَّق تلقائياً على كل فيديو.",
     language: "اللغة", theme: "المظهر", accent: "لون التمييز", follow: "تتبّع الترجمة أثناء التشغيل", overlay: "إظهار الترجمة فوق الفيديو",
     engine: "المحرك", uploading: "جارٍ الرفع", confirm_del: "حذف هذه المهمة وملفاتها؟", none: "لا توجد مهام بعد", took: "استغرق",
@@ -83,6 +84,7 @@ const T = {
     st_prepare: "Prepare audio", st_transcribe: "Transcribe", st_terms: "Fix terms", st_write: "Write subtitles",
     open_audit: "Open audit", del: "Delete", eta: "About", loading_model: "Loading the model", fixes: "fixes", subs: "subtitles",
     audit_hint: "Click a time to jump there. Yellow words were fixed by the dictionary: click one to undo it.",
+    whisper_prompt: "Teach Whisper the channel vocabulary (spells Btrfs, systemd correctly)",
     suggest: "Add to the dictionary?", terms_hint: "One rule per line: wrong = right. Applied automatically to every video.",
     language: "Language", theme: "Theme", accent: "Accent colour", follow: "Follow the subtitles while playing", overlay: "Show subtitles over the video",
     engine: "Engine", uploading: "Uploading", confirm_del: "Delete this job and its files?", none: "No jobs yet", took: "took",
@@ -248,7 +250,9 @@ function renderSettings() {
       el("input", { type: "text", class: "num mono", dir: "ltr", value: info.settings.llm_args ?? "",
         onchange: async (e) => { try { await putSettings({ llm_args: e.target.value.trim() }); toast(tr("saved")); } catch { toast(tr("failed")); } } }),
       el("div", { class: "hint" }, tr("llm_args_hint")));
-    body.append(f1, f2, f4, f5, f3);
+    const f6 = el("label", { class: "row" }, el("input", { type: "checkbox", checked: info.settings.whisper_prompt !== false,
+      onchange: async (e) => { try { await putSettings({ whisper_prompt: e.target.checked }); toast(tr("saved")); } catch { toast(tr("failed")); } } }), tr("whisper_prompt"));
+    body.append(f1, f2, f6, f4, f5, f3);
   }
   renderModelSettings(body);
   if (info && info.engines) {

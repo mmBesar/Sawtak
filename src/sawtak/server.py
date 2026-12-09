@@ -31,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, dub, modelscan, srt, storage, transcribe, translate
+from . import __version__, dub, modelscan, srt, storage, terms, transcribe, translate, vocab
 from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
@@ -40,6 +40,41 @@ from .transcribe import PREVIEW, Worker, load_terms
 WEB = Path(__file__).parent / "web"
 MAX_JSON = 4 * 1024 * 1024  # edits and dictionary are small text
 CHUNK = 1024 * 1024
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.split())
+
+
+def add_rule(path: Path, before: str, after: str) -> bool:
+    """Add "before = after" to the dictionary file. Nothing is added twice; a rule for the same
+    word replaces the old one. Returns False if the rule was already there."""
+    before, after = _norm(before), _norm(after)
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    out, found = [], False
+    for line in lines:
+        wrong, sep, right = line.partition("=")
+        if sep and not line.lstrip().startswith("#") and _norm(wrong) == before:
+            if _norm(right) == after and not found:
+                return False
+            if not found:
+                out.append(f"{before} = {after}")
+                found = True
+            continue  # an older, different rule for the same word is replaced
+        out.append(line)
+    if not found:
+        out.append(f"{before} = {after}")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    return True
+
+
+def known_rule(home: Path, before: str, after: str) -> bool:
+    """Is this exact correction already in the dictionary (yours or the built-in one)?"""
+    pairs = terms.parse_rules(terms.default_text())
+    mine = home / "terms.txt"
+    if mine.is_file():
+        pairs += terms.parse_rules(mine.read_text(encoding="utf-8"))
+    return (_norm(before), _norm(after)) in {(_norm(a), _norm(b)) for a, b in pairs}
 
 
 def suggestions(auto: str, reviewed: str) -> list[dict]:
@@ -339,9 +374,9 @@ def make_handler(app: App):
                 if not before or not after or "=" in before:
                     raise SawtakError("a rule needs a wrong word and a right word")
                 load_terms(app.home)
-                with (app.home / "terms.txt").open("a", encoding="utf-8") as fh:
-                    fh.write(f"{before} = {after}\n")
-                return self._json({"ok": True})
+                added = add_rule(app.home / "terms.txt", before, after)
+                vocab.learn(app.home, after)  # a Latin name you corrected is taught to Whisper too
+                return self._json({"ok": True, "duplicate": not added})
             self._error(404, "not found")
 
         def _put(self) -> None:
@@ -522,8 +557,8 @@ def make_handler(app: App):
             seen, unique = set(), []
             for s in found:
                 key = (s["before"], s["after"])
-                if key not in seen:
-                    seen.add(key)
+                if key not in seen and not known_rule(app.home, *key):
+                    seen.add(key)  # what is already in the dictionary is not offered again
                     unique.append(s)
             self._json({"ok": True, "suggestions": unique})
 

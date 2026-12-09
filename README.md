@@ -230,3 +230,8 @@ exactly what you say in it. Point Sawtak to the voice environment (a Python with
 Every English line is spoken in your voice, sped up a little only if it is too long for its slot,
 and placed at its subtitle time. You get `dub.en.wav` and, for a video, a copy with the new audio.
 Review and edit the English first with **Review and edit the English** in stage 2.
+
+## Learning from your corrections
+
+- When you save an edited subtitle, Sawtak offers the word swaps you made as dictionary rules. Rules already saved are not offered again, and saving one twice does nothing.
+- A saved rule that contains Latin names (for example `Btrfs`) also teaches them to Whisper: they go into `vocabulary.txt` in your data folder, and every new transcription starts with the channel vocabulary so it spells those names right. Turn this off in Settings ("Teach Whisper the channel vocabulary") if a transcript ever repeats itself.

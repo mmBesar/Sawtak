@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import modelscan, srt, storage, subsplit, terms
+from . import modelscan, srt, storage, subsplit, terms, vocab
 from . import settings as settings_mod
 from .asrbench import _walk, find_binary, probe_duration
 from .errors import SawtakError
@@ -218,7 +218,9 @@ def run_job(
     except SawtakError as exc:
         store.update(job_id, status="error", error=str(exc))
         return
-    engines = dataclasses.replace(engines, whisper_model=model, vad_model=vad)
+    start = vocab.prompt(store.home) if settings.whisper_prompt else ""
+    extra = [*engines.extra, "--prompt", start] if start else engines.extra
+    engines = dataclasses.replace(engines, whisper_model=model, vad_model=vad, extra=extra)
     store.update(job_id, models={"whisper": model.name, "vad": vad.name if vad else ""})
     folder = store.dir(job_id)
     started = time.monotonic()

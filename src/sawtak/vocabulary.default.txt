@@ -1,0 +1,74 @@
+# Names Whisper should spell in Latin letters. One per line; most important first.
+Linux
+Btrfs
+EXT4
+XFS
+ZFS
+F2FS
+systemd
+Fedora
+Ubuntu
+Debian
+openSUSE
+Arch Linux
+NixOS
+KDE Plasma
+GNOME
+Wayland
+X11
+Rust
+GCC
+LLVM
+glibc
+OBS Studio
+KeePassXC
+LXQt
+Qt6
+Qt5
+PCManFM-Qt
+QTerminal
+libkscreen
+coreutils
+uutils
+OpenSSL
+D-Bus
+AppArmor
+Flatpak
+Snap
+APT
+DNF
+RPM
+Podman
+Docker
+Anaconda
+Stratis
+Kickstart
+SMB
+HTTPS
+NVENC
+ARM64
+Raspberry Pi
+Orange Pi
+RK3588
+Mini PC
+NAS
+TerraMaster
+Radxa
+Minisforum
+Proxmox
+TrueNAS
+Home Assistant
+Jellyfin
+Immich
+Nextcloud
+AdGuard
+Tailscale
+Whisper
+llama.cpp
+Ollama
+PipeWire
+Mesa
+Vulkan
+Intel
+AMD
+NVIDIA
