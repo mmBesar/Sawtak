@@ -226,7 +226,7 @@ def run_job(
     try:
         state = store.get(job_id)
         media = folder / state["media"]
-        store.update(job_id, status="running", error="")
+        store.update(job_id, status="running", error="", started_at=time.time())
         if preview:  # a browser-playable copy is made alongside, at low priority
             threading.Thread(target=make_preview, args=(store, job_id), daemon=True).start()
 

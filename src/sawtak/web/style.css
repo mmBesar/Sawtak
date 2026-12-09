@@ -211,3 +211,4 @@ ul.plan { margin:.4rem 0; padding-inline-start:1.2rem; font-size:.85rem; color:v
 .cue.flag { border-color:var(--red); background:color-mix(in srgb,var(--red) 8%,var(--mantle)); }
 .cue textarea:not(.ar) { direction:ltr; text-align:left; }
 [hidden] { display:none !important; }
+.clock { font-variant-numeric: tabular-nums; font-weight: 600; }

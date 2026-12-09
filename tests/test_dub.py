@@ -325,3 +325,20 @@ def test_lines_of_one_sentence_are_spoken_together(tmp_path):
     assert joined[0]["text"] == "Btrfs and EXT4 got improvements especially in read and write."
     assert joined[0]["start"] == 0 and joined[0]["slot"] >= 4.0
     assert len(dub.lines_of(p, join=False)) == 4
+
+
+def test_job_json_carries_the_boards_clock_for_live_timers(tmp_path):
+    from urllib.request import urlopen
+
+    from sawtak.server import start_in_thread
+    from sawtak.transcribe import Engines
+
+    httpd, base, app = start_in_thread(
+        tmp_path / "home", lambda: Engines(Path("/bin/true"), Path("/x"))
+    )
+    try:
+        job = app.store.create("a.mp3")["id"]
+        got = json.loads(urlopen(f"{base}/api/jobs/{job}").read())
+        assert abs(got["now"] - __import__("time").time()) < 5
+    finally:
+        httpd.shutdown()

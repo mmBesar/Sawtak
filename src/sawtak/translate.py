@@ -461,7 +461,8 @@ def run_translate(
     """Translate one job's Arabic subtitles into en.auto.srt, reporting progress in its state."""
     home, folder = store.home, store.dir(job_id)
     started = time.time()
-    store.update(job_id, en={"status": "running", "pct": 0, "note": "", "error": "", "model": ""})
+    store.update(job_id, en={"status": "running", "pct": 0, "note": "", "error": "", "model": "",
+                             "started_at": started})  # fmt: skip
     try:
         cues = srt.parse(source_srt(store, job_id).read_text(encoding="utf-8"))
         if not cues:

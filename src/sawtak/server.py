@@ -153,6 +153,9 @@ def make_handler(app: App):
             self.wfile.write(body)
 
         def _json(self, data, code: int = 200) -> None:
+            for item in data if isinstance(data, list) else [data]:
+                if isinstance(item, dict) and "id" in item and "status" in item:
+                    item["now"] = time.time()  # the board's clock, so timers need no synced clocks
             self._send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
 
         def _error(self, code: int, message: str) -> None:
@@ -420,6 +423,7 @@ def make_handler(app: App):
                 state = app.store.get(job_id)
                 if state["version"] != seen:
                     seen, idle = state["version"], 0
+                    state["now"] = time.time()
                     self.wfile.write(f"data: {json.dumps(state, ensure_ascii=False)}\n\n".encode())
                     self.wfile.flush()
                     en_busy = any(

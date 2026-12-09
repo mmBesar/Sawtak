@@ -277,7 +277,8 @@ def run_dub(
 ) -> None:
     home, folder = store.home, store.dir(job_id)
     started = time.time()
-    store.update(job_id, dub={"status": "running", "pct": 0, "note": "", "error": ""})
+    store.update(job_id, dub={"status": "running", "pct": 0, "note": "", "error": "",
+                              "started_at": started})  # fmt: skip
     try:
         info = status(home, settings, roots)
         if not info["ready"]:

@@ -138,6 +138,10 @@ const prefs = { lang: store.get("lang", "ar"), theme: store.get("theme", "mocha"
   follow: store.get("follow", true), overlay: store.get("overlay", true) };
 const tr = (k) => (T[prefs.lang] && T[prefs.lang][k]) || T.en[k] || k;
 const fmtTime = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(1).padStart(4, "0")}`; };
+const fmtClock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+// a live timer: `since` = when the stage started and `now` = the board's clock at that moment
+const clock = (since, now) => since ? el("span", { class: "clock", "data-since": String(since), "data-skew": String(now ? now - Date.now() / 1000 : 0) }, fmtClock(now ? now - since : 0)) : null;
+setInterval(() => document.querySelectorAll(".clock").forEach((c) => { c.textContent = fmtClock(Date.now() / 1000 + Number(c.dataset.skew) - Number(c.dataset.since)); }), 500);
 const fmtEta = (s) => { s = Math.round(s); return s >= 60 ? `${Math.floor(s / 60)} ${prefs.lang === "ar" ? "د" : "m"} ${s % 60} ${prefs.lang === "ar" ? "ث" : "s"}` : `${s} ${prefs.lang === "ar" ? "ث" : "s"}`; };
 let toastTimer;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600); }
@@ -431,7 +435,8 @@ function jobCard(j) {
     const bar = el("div", { class: "bar" + (loading || j.status === "queued" ? " busy" : "") }, el("i", { style: `width:${tstep.pct ?? 0}%` }));
     card.append(bar);
     const note = loading ? tr("loading_model") + "…" : j.eta_seconds ? `${tr("eta")}: ${fmtEta(j.eta_seconds)}` : "";
-    if (note) card.append(el("div", { class: "eta" }, note));
+    const timer = clock(j.started_at, j.now);
+    card.append(el("div", { class: "eta" }, timer ? ["⏱ ", timer] : null, note ? (timer ? "  ·  " : "") + note : null));
   }
   if (j.models && j.models.whisper) card.append(el("div", { class: "models" }, `${tr("model_label")}: ${j.models.whisper}`));
   if (j.error) card.append(el("div", { class: "err", dir: "ltr" }, j.error));
@@ -473,7 +478,7 @@ function jobCard2(j) {
     const loading = en.note === "loading", first = !loading && !en.pct;
     card.append(el("div", { class: "models" }, "EN · " + (en.model || "")),
       el("div", { class: "bar" + (loading || first ? " busy" : "") }, el("i", { style: `width:${en.pct || 0}%` })),
-      el("div", { class: "eta" }, loading ? tr("en_loading") + "…" : first ? tr("en_working") + "…" : `${en.note}${en.eta ? " · " + tr("eta") + ": " + fmtEta(en.eta) : ""}`));
+      el("div", { class: "eta" }, clock(en.started_at, j.now) ? ["⏱ ", clock(en.started_at, j.now), "  ·  "] : null, loading ? tr("en_loading") + "…" : first ? tr("en_working") + "…" : `${en.note}${en.eta ? " · " + tr("eta") + ": " + fmtEta(en.eta) : ""}`));
   }
   if (en.status === "error") card.append(el("div", { class: "err", dir: "ltr" }, en.error));
   if (en.status === "done" && en.flagged) card.append(el("div", { class: "err" }, `${en.flagged} ${tr("en_flag")}`));
@@ -485,6 +490,7 @@ function jobCard2(j) {
         delete descDraft[j.id]; const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd);
       } catch (e) { toast(e.message); }
     } }, tr(en.status === "done" ? "retranslate" : "translate")));
+  if (en.status === "done" && en.seconds) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(en.seconds)}`));
   if (en.status === "done") btns.append(el("button", { class: "btn primary", onclick: () => openAudit(j.id, "en") }, tr("review_en")),
     el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")));
   btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => openLog(j) }, tr("log")),
@@ -538,7 +544,7 @@ function jobCard3(j) {
   if (busy) {
     const loading = d.note === "loading", first = !loading && !d.pct;
     card.append(el("div", { class: "bar" + (loading || first ? " busy" : "") }, el("i", { style: `width:${d.pct || 0}%` })),
-      el("div", { class: "eta" }, loading ? tr("dub_loading") + "…" : d.note === "assembling" ? tr("dub_assembling") + "…" : `${d.note || ""}${d.eta ? " · " + tr("eta") + ": " + fmtEta(d.eta) : ""}`));
+      el("div", { class: "eta" }, clock(d.started_at, j.now) ? ["⏱ ", clock(d.started_at, j.now), "  ·  "] : null, loading ? tr("dub_loading") + "…" : d.note === "assembling" ? tr("dub_assembling") + "…" : `${d.note || ""}${d.eta ? " · " + tr("eta") + ": " + fmtEta(d.eta) : ""}`));
   }
   if (d.status === "error") card.append(el("div", { class: "err", dir: "ltr" }, d.error));
   if (d.status === "done") {
@@ -551,6 +557,7 @@ function jobCard3(j) {
         const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd); } catch (e) { toast(e.message); }
     } }, tr(d.status === "done" ? "redub" : "dub")),
     el("button", { class: "btn", onclick: () => openAudit(j.id, "en") }, tr("review_en")));
+  if (d.status === "done" && d.seconds) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(d.seconds)}`));
   if (d.status === "done") {
     btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/dub?kind=wav`, download: "" }, tr("dub_wav")));
     if (d.video) btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/dub?kind=mp4`, download: "" }, tr("dub_mp4")));
