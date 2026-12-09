@@ -38,6 +38,7 @@ def default_home() -> Path:
 STAGE1_STEPS = [
     ("prepare", "Prepare audio"),
     ("transcribe", "Transcribe"),
+    ("repair", "Check for missing speech"),
     ("terms", "Fix terms"),
     ("write", "Write subtitles"),
 ]

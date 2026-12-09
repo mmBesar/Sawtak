@@ -31,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, dub, modelscan, srt, storage, terms, transcribe, translate, vocab
+from . import __version__, dub, modelscan, repair, srt, storage, terms, transcribe, translate, vocab
 from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
@@ -522,13 +522,14 @@ def make_handler(app: App):
             changes = {}
             if lang == "ar" and (folder / "changes.json").is_file():
                 changes = json.loads((folder / "changes.json").read_text(encoding="utf-8"))
+            bad = (lambda c: translate.looks_bad(c.text, c.text)) if lang == "en" else repair.sparse
             return {
                 "source": "reviewed" if source == reviewed else "auto",
                 "lang": lang,
                 "cues": [
                     {"n": n, "start": c.start, "end": c.end, "text": c.text,
                      "changes": changes.get(str(n), []) if source == auto else [],
-                     "bad": lang == "en" and translate.looks_bad(c.text, c.text)}
+                     "bad": bad(c)}
                     for n, c in enumerate(cues, 1)
                 ],
             }  # fmt: skip

@@ -104,6 +104,10 @@ def build_prompt(
         "- Technical terms are spoken in Arabic letters (for example أر بي إم is RPM). "
         "Write the real English term or product name with its correct spelling and capitals.",
         f"- Keep each line short, about {max_chars} characters or fewer when possible.",
+        "- Write numbers, versions and dates with digits (Fedora 45, version 26.10, January 2028), "
+        "even when the Arabic spells them out in words.",
+        "- Never replace a product or project named in the Arabic with a different one; if a "
+        "name is unclear, keep it as written.",
         "- Translate only what is said; do not add explanations.",
     ]
     if description.strip():

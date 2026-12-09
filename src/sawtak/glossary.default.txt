@@ -51,3 +51,15 @@
 إكس تي فور = EXT4
 زد إف إس = ZFS
 سيستمد = systemd
+
+# Spelled as Whisper writes them on the channel (all spellings map to one English name)
+ستراتيز = Stratis
+أبنتو = Ubuntu
+وبونتو = Ubuntu
+كيك ستارت = Kickstart
+بودمان = Podman
+كينويت = Kinoite
+سيلفر بلو = Silverblue
+ليب مايكرو = Leap Micro
+سبكتاكل = Spectacle
+ووركستيشن = Workstation

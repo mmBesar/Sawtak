@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import modelscan, srt, storage, subsplit, terms, vocab
+from . import modelscan, repair, srt, storage, subsplit, terms, vocab
 from . import settings as settings_mod
 from .asrbench import _walk, find_binary, probe_duration
 from .errors import SawtakError
@@ -220,6 +220,7 @@ def run_job(
         return
     start = vocab.prompt(store.home) if settings.whisper_prompt else ""
     extra = [*engines.extra, "--prompt", start] if start else engines.extra
+    plain = dataclasses.replace(engines, whisper_model=model, vad_model=None)  # for the 2nd listen
     engines = dataclasses.replace(engines, whisper_model=model, vad_model=vad, extra=extra)
     store.update(job_id, models={"whisper": model.name, "vad": vad.name if vad else ""})
     folder = store.dir(job_id)
@@ -248,6 +249,23 @@ def run_job(
         if not raw.is_file():
             raise SawtakError("Whisper finished but wrote no subtitles")
         store.step(job_id, "transcribe", status="done", pct=100, note="")
+
+        # 2b. listen again where Whisper skipped words ---------------------------
+        current = "repair"
+        store.step(job_id, "repair", status="running", pct=0)
+        heard = srt.parse(raw.read_text(encoding="utf-8"))
+        note = ""
+        if any(repair.sparse(c) for c in heard):
+            shutil.copy(raw, folder / "ar.raw.first.srt")  # kept in case you want to compare
+            heard, fixed, left = repair.repair(
+                heard,
+                _listen_again(store, job_id, plain, wav, folder),
+                progress=lambda d, t: store.step(job_id, "repair", pct=int(d / t * 100)),
+            )
+            raw.write_text(srt.format(heard), encoding="utf-8")
+            note = f"{fixed} repaired" + (f", {left} to check by ear" if left else "")
+            store.log(job_id, f"missing-speech check: {note}")
+        store.step(job_id, "repair", status="done", pct=100, note=note)
 
         # 3. terms ------------------------------------------------------------
         current = "terms"
@@ -290,6 +308,40 @@ def run_job(
     except Exception as exc:  # noqa: BLE001 - any failure must end up in the job, not crash
         store.step(job_id, current, status="error")
         store.update(job_id, status="error", error=str(exc), eta_seconds=None)
+
+
+def _listen_again(store: JobStore, job_id: str, engines: Engines, wav: Path, folder: Path):
+    """A function that runs Whisper on one stretch of the audio (for the missing-speech check)."""
+    flags = {"plain": [], "steady": ["-mc", "0", "-bs", "1"]}
+
+    def retry(start: float, end: float, variant: str) -> list[srt.Cue]:
+        clip, prefix = folder / "repair.wav", folder / "repair"
+        out = prefix.with_suffix(".srt")
+        out.unlink(missing_ok=True)
+        try:
+            cut = subprocess.run(
+                ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}",
+                 "-i", str(wav), "-c", "copy", str(clip)],
+                capture_output=True, text=True, check=False, timeout=120,
+            )  # fmt: skip
+            if cut.returncode != 0 or not clip.is_file():
+                return []
+            cmd = whisper_command(engines, clip, prefix) + flags[variant]
+            store.log(job_id, f"listening again at {start:.0f}-{end:.0f} s ({variant})")
+            subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=600)
+            if not out.is_file():
+                return []
+            return [
+                srt.Cue(c.start + start, c.end + start, c.text)
+                for c in srt.parse(out.read_text(encoding="utf-8"))
+            ]
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        finally:
+            clip.unlink(missing_ok=True)
+            out.unlink(missing_ok=True)
+
+    return retry
 
 
 def _run_whisper(
