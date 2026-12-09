@@ -55,3 +55,13 @@ def test_the_8_bit_whisper_file_is_preferred(tmp_path):
     )
     assert default_pick([full, q5, q8], "speech") is q8
     assert default_pick([full, q5], "speech") is full  # the less-tested 5-bit file is not picked
+
+
+def test_built_in_names_are_fixed_and_digits_stay_digits():
+    from sawtak import terms
+
+    d = terms.Dictionary(terms.parse_rules(terms.default_text()))
+    text, changes = d.apply("حصلت تحسينات في Btrfs وXT4 ودعم NVIC مع Q6.10 وEXT4")
+    assert "وEXT4" in text and "NVENC" in text and "Qt6.10" in text
+    assert text.count("EXT4") == 2 and len(changes) == 3  # an already correct EXT4 is left alone
+    assert any(ch.isdigit() for ch in vocab.INTRO)

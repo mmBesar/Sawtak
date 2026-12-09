@@ -17,7 +17,7 @@ from pathlib import Path
 
 DEFAULT = Path(__file__).with_name("vocabulary.default.txt")
 LIMIT = 560  # characters: Whisper reads about 220 tokens of starting text
-INTRO = "حلقة أخبار لينكس والتقنية. "
+INTRO = "حلقة أخبار لينكس والتقنية: صدر الإصدار 6.8 يوم 14 أكتوبر. "
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9+._-]*[A-Za-z0-9+]|[A-Za-z]")
 
 

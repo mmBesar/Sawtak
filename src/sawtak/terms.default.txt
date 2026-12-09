@@ -26,3 +26,14 @@ DNF = دي إن إف
 عطر التحقق = عطل التحقق
 ففعلا = فعلا
 دي NF = دي إن إف
+
+# Technical names Whisper often misspells (seen on real episodes)
+XT4 = EXT4
+NVIC = NVENC
+LXQ = LXQt
+Q5 = Qt5
+Q6 = Qt6
+KeyPassXC = KeePassXC
+Polket = polkit
+Lib Key Screen = libkscreen
+PCFM Qt = PCManFM-Qt
