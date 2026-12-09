@@ -189,10 +189,18 @@ def default_pick(models: list[ModelInfo], role: str) -> ModelInfo | None:
         return None
     prefer = {"speech": ("large-v3-turbo", "large-v3"), "llm": ("gemma-4-e4b", "qwen3.5", "qwen3")}
 
+    def quant_rank(m: ModelInfo) -> int:
+        # Whisper: the 8-bit file of a model is about 2.8x faster to encode on the Orange Pi 6 with
+        # the same text (measured), so it wins; the full-size file comes next; other sizes last.
+        if role != "speech":
+            return 0
+        low = m.name.lower()
+        return 0 if "-q8_0" in low else (1 if not re.search(r"-q\d", low) else 2)
+
     def rank(m: ModelInfo):
         state_rank = 0 if m.licence.get("state") in ("verified", "declared") else 1
         words = prefer.get(role, ())
         name_rank = next((i for i, w in enumerate(words) if w in m.name.lower()), len(words))
-        return (state_rank, name_rank, m.size)
+        return (state_rank, name_rank, quant_rank(m), m.size)
 
     return min(mine, key=rank)

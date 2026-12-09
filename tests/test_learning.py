@@ -38,3 +38,20 @@ def test_vocabulary_prompt_and_learning(tmp_path):
     assert vocab.learn(tmp_path, "Zorin") == []  # already known: not added twice
     assert vocab.prompt(tmp_path).index("Zorin") < vocab.prompt(tmp_path).index("Btrfs")
     assert (tmp_path / "vocabulary.txt").read_text(encoding="utf-8").count("Zorin") == 1
+
+
+def test_the_8_bit_whisper_file_is_preferred(tmp_path):
+    from sawtak.modelscan import ModelInfo, default_pick
+
+    lic = {"state": "verified"}
+    full = ModelInfo(
+        "/m/ggml-large-v3-turbo.bin", "ggml-large-v3-turbo.bin", "speech", 1600, "", lic
+    )
+    q8 = ModelInfo(
+        "/m/ggml-large-v3-turbo-q8_0.bin", "ggml-large-v3-turbo-q8_0.bin", "speech", 870, "", lic
+    )
+    q5 = ModelInfo(
+        "/m/ggml-large-v3-turbo-q5_0.bin", "ggml-large-v3-turbo-q5_0.bin", "speech", 570, "", lic
+    )
+    assert default_pick([full, q5, q8], "speech") is q8
+    assert default_pick([full, q5], "speech") is full  # the less-tested 5-bit file is not picked
