@@ -34,6 +34,7 @@ const T = {
     engine_ok: "المحرك جاهز", engine_bad: "المحرك غير موجود", queued: "في الانتظار", running: "قيد التنفيذ", done: "اكتمل", error: "فشل",
     st_prepare: "تجهيز الصوت", st_transcribe: "التفريغ", st_repair: "البحث عن كلام مفقود", st_terms: "تصحيح المصطلحات", st_write: "كتابة الترجمة",
     retrans: "أعد التفريغ", retrans_confirm: "إعادة تفريغ الفيديو من الملف المحفوظ؟ تعديلاتك على الترجمة العربية تُحفظ كنسخة احتياطية، وتبقى الترجمة الإنجليزية والدبلجة كما هي.",
+    bundle: "تنزيل كل شيء (ZIP)",
     open_audit: "فتح التدقيق", del: "حذف", eta: "المتبقي تقريباً", loading_model: "جارٍ تحميل النموذج", fixes: "تصحيح", subs: "ترجمة",
     audit_hint: "اضغط على الوقت للقفز إلى اللحظة. الكلمات الصفراء صححها القاموس تلقائياً، اضغط عليها للتراجع.",
     whisper_prompt: "علّم ويسبر مصطلحات القناة (يكتب Btrfs وsystemd بشكل صحيح)",
@@ -84,6 +85,7 @@ const T = {
     engine_ok: "Engine ready", engine_bad: "Engine not found", queued: "Waiting", running: "Running", done: "Done", error: "Failed",
     st_prepare: "Prepare audio", st_transcribe: "Transcribe", st_repair: "Check for missing speech", st_terms: "Fix terms", st_write: "Write subtitles",
     retrans: "Transcribe again", retrans_confirm: "Transcribe this video again from the saved file? Your Arabic edits are kept as a backup. The English and the dub stay as they are.",
+    bundle: "Download everything (ZIP)",
     open_audit: "Open audit", del: "Delete", eta: "About", loading_model: "Loading the model", fixes: "fixes", subs: "subtitles",
     audit_hint: "Click a time to jump there. Yellow words were fixed by the dictionary: click one to undo it.",
     whisper_prompt: "Teach Whisper the channel vocabulary (spells Btrfs, systemd correctly)",
@@ -505,7 +507,8 @@ function jobCard2(j) {
     } }, tr(en.status === "done" ? "retranslate" : "translate")));
   if (en.status === "done" && en.seconds) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(en.seconds)}`));
   if (en.status === "done") btns.append(el("button", { class: "btn primary", onclick: () => openAudit(j.id, "en") }, tr("review_en")),
-    el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")));
+    el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")),
+    el("a", { class: "btn", href: `/api/jobs/${j.id}/bundle`, download: "" }, tr("bundle")));
   btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => openLog(j) }, tr("log")),
     el("a", { class: "btn ghost", href: `/api/jobs/${j.id}/srt` }, tr("download")));
   card.append(btns);
@@ -575,6 +578,7 @@ function jobCard3(j) {
     btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/dub?kind=wav`, download: "" }, tr("dub_wav")));
     if (d.video) btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/dub?kind=mp4`, download: "" }, tr("dub_mp4")));
   }
+  if (d.status === "done") btns.append(el("a", { class: "btn primary", href: `/api/jobs/${j.id}/bundle`, download: "" }, tr("bundle")));
   btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => openLog(j) }, tr("log")));
   card.append(btns);
   return card;

@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .errors import SawtakError
 from .jobs import JobStore
 
 TEMP_FILES = {"audio": ["audio.16k.wav"], "preview": ["preview.mp4", "preview.tmp.mp4"]}
@@ -186,3 +187,49 @@ def export_srt(store: JobStore, job_id: str, export_dir: str) -> Path | None:
     target = target_dir / f"{stem}.ar.srt"
     shutil.copyfile(src, target)
     return target
+
+
+def bundle(store: JobStore, job_id: str) -> tuple[Path, list[str]]:
+    """Everything the job has, in one ZIP: Arabic and English subtitles (your edited version if
+    there is one), the original Arabic audio and the English dub. Returns (zip path, names).
+
+    The Arabic audio is taken out of the original file once (AAC, small) and kept for next time.
+    The dubbed video is not included, because it can be very large; it has its own download.
+    """
+    import re
+    import subprocess
+    import zipfile
+
+    folder = store.dir(job_id)
+    state = store.get(job_id)
+    stem = re.sub(r"[^\w .-]+", "_", Path(state["name"]).stem).strip(" _") or job_id
+    parts: list[tuple[Path, str]] = []
+    for lang in ("ar", "en"):
+        for name in (f"{lang}.reviewed.srt", f"{lang}.auto.srt"):
+            if (folder / name).is_file():
+                parts.append((folder / name, f"{stem}.{lang}.srt"))
+                break
+    media = folder / state["media"] if state.get("media") else None
+    audio = folder / "ar.audio.m4a"
+    if media and media.is_file() and not audio.is_file() and shutil.which("ffmpeg"):
+        tmp = folder / "ar.audio.tmp.m4a"
+        done = subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-i", str(media), "-vn",
+             "-c:a", "aac", "-b:a", "128k", str(tmp)],
+            capture_output=True, text=True, check=False, timeout=1800,
+        )  # fmt: skip
+        if done.returncode == 0 and tmp.is_file():
+            tmp.replace(audio)
+        tmp.unlink(missing_ok=True)
+    if audio.is_file():
+        parts.append((audio, f"{stem}.ar.m4a"))
+    if (folder / "dub.en.wav").is_file():
+        parts.append((folder / "dub.en.wav", f"{stem}.en.wav"))
+    if not parts:
+        raise SawtakError("nothing to download yet")
+    target = folder / "bundle.zip"
+    with zipfile.ZipFile(target, "w") as z:
+        for path, arcname in parts:
+            packed = zipfile.ZIP_DEFLATED if path.suffix == ".srt" else zipfile.ZIP_STORED
+            z.write(path, arcname, compress_type=packed)
+    return target, [n for _, n in parts]

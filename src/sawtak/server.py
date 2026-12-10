@@ -305,6 +305,23 @@ def make_handler(app: App):
             if what == "dub":
                 kind = parse_qs(urlparse(self.path).query).get("kind", ["wav"])[0]
                 return self._dub_file(job_id, state, "mp4" if kind == "mp4" else "wav")
+            if what == "bundle":
+                zip_path, names = storage.bundle(app.store, job_id)
+                stem = Path(names[0]).name.rsplit(".", 2)[0]
+                plain = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("_") or job_id
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(zip_path.stat().st_size))
+                self.send_header(
+                    "Content-Disposition",
+                    f'attachment; filename="{plain}.zip"; '
+                    f"filename*=UTF-8''{quote(stem + '.zip')}",
+                )
+                self.end_headers()
+                with zip_path.open("rb") as fh:
+                    while chunk := fh.read(CHUNK):
+                        self.wfile.write(chunk)
+                return None
             if what == "srt":
                 lang = parse_qs(urlparse(self.path).query).get("lang", ["ar"])[0]
                 return self._download_srt(job_id, state, "en" if lang == "en" else "ar")

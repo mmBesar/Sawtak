@@ -704,3 +704,35 @@ def test_a_finished_job_can_be_transcribed_again(tmp_path, wav, engines):
         assert err.value.code == 400
     finally:
         httpd.shutdown()
+
+
+def test_one_download_has_subtitles_and_audio_in_both_languages(tmp_path, wav, engines):
+    import io
+    import zipfile
+
+    httpd, base, _app = start_in_thread(tmp_path / "home", lambda: engines)
+    try:
+        _, _, body = _call(
+            base + "/api/jobs?name=%D8%AD%D9%84%D9%82%D8%A9.wav", wav.read_bytes(), "POST"
+        )
+        job_id = json.loads(body)["id"]
+        for _ in range(100):
+            if json.loads(_call(f"{base}/api/jobs/{job_id}")[2])["status"] == "done":
+                break
+            time.sleep(0.1)
+        status, headers, data = _call(f"{base}/api/jobs/{job_id}/bundle")
+        assert status == 200 and headers["Content-Type"] == "application/zip"
+        names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+        assert sorted(names) == ["حلقة.ar.m4a", "حلقة.ar.srt"]  # no English or dub yet
+
+        folder = _app.store.dir(job_id)
+        (folder / "en.auto.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nHello\n")
+        (folder / "en.reviewed.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nHello there\n")
+        (folder / "dub.en.wav").write_bytes(b"RIFFfake")
+        names = zipfile.ZipFile(io.BytesIO(_call(f"{base}/api/jobs/{job_id}/bundle")[2]))
+        assert sorted(names.namelist()) == [
+            "حلقة.ar.m4a", "حلقة.ar.srt", "حلقة.en.srt", "حلقة.en.wav",
+        ]  # fmt: skip
+        assert b"Hello there" in names.read("حلقة.en.srt")  # your edited English, not the automatic
+    finally:
+        httpd.shutdown()
