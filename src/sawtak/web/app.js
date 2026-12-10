@@ -681,6 +681,18 @@ function toggleFullscreen() {
 $("#btn-style").onclick = () => toggleStyleBox();
 $("#btn-full").onclick = toggleFullscreen;
 video.addEventListener("dblclick", toggleFullscreen);
+// Some browsers (Firefox, Safari, phones) still offer their own fullscreen button, which makes only the
+// bare <video> fullscreen and drops our overlay. In that case the browser's own captions take over.
+const nativeTrack = video.addTextTrack("subtitles", "Sawtak", "");
+function nativeSubs(on) {
+  for (const c of [...(nativeTrack.cues || [])]) nativeTrack.removeCue(c);
+  if (on) for (const c of cues) if (c.text) nativeTrack.addCue(new VTTCue(c.start, c.end, c.text.replace(/&/g, "&amp;").replace(/</g, "&lt;")));
+  nativeTrack.mode = on ? "showing" : "disabled";
+}
+const videoOnlyFull = () => document.fullscreenElement === video || document.webkitFullscreenElement === video || !!video.webkitDisplayingFullscreen;
+["fullscreenchange", "webkitfullscreenchange"].forEach((n) => document.addEventListener(n, () => nativeSubs(videoOnlyFull())));
+video.addEventListener("webkitbeginfullscreen", () => nativeSubs(true));
+video.addEventListener("webkitendfullscreen", () => nativeSubs(false));
 document.addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() === "f" && $("#audit").classList.contains("open") && !/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)) toggleFullscreen();
 });
