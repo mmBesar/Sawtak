@@ -672,3 +672,35 @@ def test_silero_vad_is_found_even_under_its_test_file_name(tmp_path):
     tiny.write_bytes(b"t" * 9_000_000)
     assert modelscan.classify(vad).role == "vad"
     assert modelscan.classify(tiny) is None
+
+
+def test_a_finished_job_can_be_transcribed_again(tmp_path, wav, engines):
+    httpd, base, _app = start_in_thread(tmp_path / "home", lambda: engines)
+    try:
+        _, _, body = _call(base + "/api/jobs?name=talk.wav", wav.read_bytes(), "POST")
+        job_id = json.loads(body)["id"]
+
+        def wait():
+            for _ in range(100):
+                job = json.loads(_call(f"{base}/api/jobs/{job_id}")[2])
+                if job["status"] in ("done", "error"):
+                    return job
+                time.sleep(0.1)
+            raise AssertionError("never finished")
+
+        assert wait()["status"] == "done"
+        folder = _app.store.dir(job_id)
+        (folder / "ar.reviewed.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nتعديلي\n")
+        _call(f"{base}/api/jobs/{job_id}/retranscribe", b"{}", "POST")
+        again = wait()
+        assert again["status"] == "done" and all(s["status"] == "done" for s in again["steps"])
+        assert not (folder / "ar.reviewed.srt").exists()  # the new transcript is what you see
+        assert "تعديلي" in (folder / "ar.reviewed.backup.srt").read_text(encoding="utf-8")
+
+        # without the original file there is nothing to transcribe again, and it says so
+        (folder / again["media"]).unlink()
+        with pytest.raises(urllib.error.HTTPError) as err:
+            _call(f"{base}/api/jobs/{job_id}/retranscribe", b"{}", "POST")
+        assert err.value.code == 400
+    finally:
+        httpd.shutdown()

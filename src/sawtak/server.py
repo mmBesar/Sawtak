@@ -356,6 +356,35 @@ def make_handler(app: App):
                                      "model": ""})  # fmt: skip
                 app.worker.submit(job_id, "translate")
                 return self._json(app.store.get(job_id), 202)
+            m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/retranscribe", url.path)
+            if m:
+                job_id = m.group(1)
+                state = self._job(job_id)
+                if state["status"] in ("running", "queued"):
+                    raise SawtakError("already running")
+                folder = app.store.dir(job_id)
+                if state.get("source") == "srt" or not (
+                    state.get("media") and (folder / state["media"]).is_file()
+                ):
+                    raise SawtakError(
+                        "the original file is not in this job any more (it was removed to free "
+                        "space, or the job was made from an SRT), so it cannot be transcribed again"
+                    )
+                old = folder / "ar.reviewed.srt"
+                if (
+                    old.is_file()
+                ):  # your edits are kept as a backup, the new transcript replaces them
+                    old.replace(old.with_name("ar.reviewed.backup.srt"))
+                (folder / "ar.raw.first.srt").unlink(missing_ok=True)
+                fresh = [
+                    {**st, "status": "pending", "pct": None, "note": ""} for st in state["steps"]
+                ]
+                app.store.update(
+                    job_id, status="queued", error="", eta_seconds=None, took=None,
+                    started_at=None, steps=fresh,
+                )  # fmt: skip
+                app.worker.submit(job_id)
+                return self._json(app.store.get(job_id), 202)
             m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/(pin|trim)", url.path)
             if m:
                 job_id, action = m.groups()

@@ -33,6 +33,7 @@ const T = {
     p2: "ترجمة بجودة عالية تعتمد على التدقيق العربي والقاموس.", p3: "صوتك أنت بالإنجليزية، بنفس التوقيت.",
     engine_ok: "المحرك جاهز", engine_bad: "المحرك غير موجود", queued: "في الانتظار", running: "قيد التنفيذ", done: "اكتمل", error: "فشل",
     st_prepare: "تجهيز الصوت", st_transcribe: "التفريغ", st_repair: "البحث عن كلام مفقود", st_terms: "تصحيح المصطلحات", st_write: "كتابة الترجمة",
+    retrans: "أعد التفريغ", retrans_confirm: "إعادة تفريغ الفيديو من الملف المحفوظ؟ تعديلاتك على الترجمة العربية تُحفظ كنسخة احتياطية، وتبقى الترجمة الإنجليزية والدبلجة كما هي.",
     open_audit: "فتح التدقيق", del: "حذف", eta: "المتبقي تقريباً", loading_model: "جارٍ تحميل النموذج", fixes: "تصحيح", subs: "ترجمة",
     audit_hint: "اضغط على الوقت للقفز إلى اللحظة. الكلمات الصفراء صححها القاموس تلقائياً، اضغط عليها للتراجع.",
     whisper_prompt: "علّم ويسبر مصطلحات القناة (يكتب Btrfs وsystemd بشكل صحيح)",
@@ -82,6 +83,7 @@ const T = {
     p2: "High-quality translation built on your audited Arabic and dictionary.", p3: "Your own voice in English, in time with the video.",
     engine_ok: "Engine ready", engine_bad: "Engine not found", queued: "Waiting", running: "Running", done: "Done", error: "Failed",
     st_prepare: "Prepare audio", st_transcribe: "Transcribe", st_repair: "Check for missing speech", st_terms: "Fix terms", st_write: "Write subtitles",
+    retrans: "Transcribe again", retrans_confirm: "Transcribe this video again from the saved file? Your Arabic edits are kept as a backup. The English and the dub stay as they are.",
     open_audit: "Open audit", del: "Delete", eta: "About", loading_model: "Loading the model", fixes: "fixes", subs: "subtitles",
     audit_hint: "Click a time to jump there. Yellow words were fixed by the dictionary: click one to undo it.",
     whisper_prompt: "Teach Whisper the channel vocabulary (spells Btrfs, systemd correctly)",
@@ -449,6 +451,13 @@ function jobCard(j) {
     btns.append(el("button", { class: "btn primary", onclick: () => openAudit(j.id) }, tr("open_audit")));
     btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt` }, tr("download")));
     if (j.took) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(j.took)}`));
+  }
+  if ((j.status === "done" || j.status === "error") && j.source !== "srt") {
+    btns.append(el("button", { class: "btn", onclick: async () => {
+      if (!confirm(tr("retrans_confirm"))) return;
+      try { const upd = await api(`/api/jobs/${j.id}/retranscribe`, { method: "POST" }); const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd); }
+      catch (e) { toast(e.message); }
+    } }, tr("retrans")));
   }
   btns.append(el("div", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => openLog(j) }, tr("log")),
     el("button", { class: "btn ghost", onclick: () => removeJob(j.id) }, tr("del")));
