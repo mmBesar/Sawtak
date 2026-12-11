@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import modelscan, repair, runlog, srt, storage, subsplit, terms, vocab
+from . import modelscan, repair, runlog, srt, storage, subsplit, terms, vocab, wordtime
 from . import settings as settings_mod
 from .asrbench import _walk, find_binary, probe_duration
 from .errors import SawtakError
@@ -55,6 +55,7 @@ class Engines:
     threads: int = 8
     extra: list[str] = field(default_factory=list)
     search: list[Path] = field(default_factory=list)  # where we looked (for later model lookups)
+    dtw: str | None = None  # per-word timing preset (see wordtime.py); None = classic timing
 
     @classmethod
     def find(
@@ -122,7 +123,9 @@ def whisper_command(engines: Engines, wav: Path, prefix: Path) -> list[str]:
         "-l", "ar", "-t", str(engines.threads),
         "-osrt", "-of", str(prefix), "-pp",  # an SRT file, and progress messages
     ]  # fmt: skip
-    if engines.vad_model:
+    if engines.dtw:  # per-word times; needs flash attention off and the silence filter off
+        cmd += ["-nfa", "--dtw", engines.dtw, "-ojf"]
+    elif engines.vad_model:
         cmd += ["--vad", "--vad-model", str(engines.vad_model)]
     return cmd + engines.extra
 
@@ -223,8 +226,17 @@ def run_job(
     start = vocab.prompt(store.home) if settings.whisper_prompt else ""
     extra = [*engines.extra, "--prompt", start] if start else engines.extra
     plain = dataclasses.replace(engines, whisper_model=model, vad_model=None)  # for the 2nd listen
-    engines = dataclasses.replace(engines, whisper_model=model, vad_model=vad, extra=extra)
-    store.update(job_id, models={"whisper": model.name, "vad": vad.name if vad else ""})
+    dtw = None
+    if settings.timing == "words" and wordtime.supports(engines.whisper_bin):
+        dtw = wordtime.preset_for(model.name)
+    if dtw:
+        vad = None  # with the silence filter on, whisper.cpp reports word times of the cut audio
+    engines = dataclasses.replace(engines, whisper_model=model, vad_model=vad, extra=extra, dtw=dtw)
+    store.update(
+        job_id,
+        models={"whisper": model.name, "vad": vad.name if vad else "",
+                "timing": "words" if dtw else "classic"},
+    )  # fmt: skip
     folder = store.dir(job_id)
     started = time.monotonic()
     current = "prepare"
@@ -250,6 +262,11 @@ def run_job(
         raw = folder / "ar.raw.srt"
         if not raw.is_file():
             raise SawtakError("Whisper finished but wrote no subtitles")
+        if dtw and (folder / "ar.raw.json").is_file():  # times from the words, not the sentences
+            by_word = wordtime.cues_from_json(folder / "ar.raw.json")
+            if by_word:
+                raw.write_text(srt.format(by_word), encoding="utf-8")
+                store.log(job_id, f"timing from word times: {len(by_word)} subtitles")
         store.step(job_id, "transcribe", status="done", pct=100, note="")
 
         # 2b. listen again where Whisper skipped words ---------------------------
@@ -309,7 +326,7 @@ def run_job(
         )
         runlog.record(
             store.home, "transcribe", job_id, time.monotonic() - started, seconds, settings,
-            {"speech": str(model), "vad": str(vad or "")},
+            {"speech": str(model), "vad": str(vad or ""), "timing": "words" if dtw else "classic"},
             {"subtitles": len(cues), "term fixes": total, "repairs": note or "none"},
             bench=bool(store.get(job_id).get("bench")),
         )  # fmt: skip

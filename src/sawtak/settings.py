@@ -49,6 +49,7 @@ def clean_style(raw: dict | None) -> dict:
 @dataclass
 class Settings:
     threads: int = 8  # CPU threads for Whisper (the Orange Pi 6 has 12: 8 fast + 4 small)
+    timing: str = "words"  # "words": time each subtitle from its words (exact); "classic": old way
     max_chars: int = 42  # longest subtitle, in characters; longer ones are split
     model_dirs: list[str] = field(default_factory=list)  # folders to look for models in
     whisper_model: str = ""  # chosen speech model (path); empty = automatic
@@ -80,6 +81,7 @@ class Settings:
         cpus = os.cpu_count() or 4
         self.threads = min(max(int(self.threads), 1), cpus)
         self.max_chars = min(max(int(self.max_chars), 20), 120)
+        self.timing = self.timing if self.timing in ("words", "classic") else "words"
         self.model_dirs = [str(d).strip() for d in self.model_dirs if str(d).strip()]
         self.confirmed_models = [str(m) for m in self.confirmed_models]
         self.sub_style = clean_style(self.sub_style)

@@ -158,6 +158,12 @@ The 🎧 needs the original file (it is not there if the job was made from an SR
 
 When you save, Sawtak offers the word swaps you made as dictionary rules. Take the ones you want: they apply to every video from then on.
 
+**Timing.** By default each subtitle is timed from its words, not from Whisper's sentence times (Settings, *Subtitle timing*:
+"From the words"). Whisper starts a sentence where the previous one ended, so after a jingle or a pause the words would
+appear too early; the word times say where each word really is. For this Whisper runs with its silence filter off and
+flash attention off (it was not slower on the board in a 40 s test). If your whisper-cli is too old to know `--dtw`, or the
+model is not a standard Whisper size, Sawtak uses the classic way by itself. Choose *Classic* in Settings to go back.
+
 ### Stage 2: English subtitles
 
 Press **Translate to English**. Add one line about the video if you like: it helps the translator.
@@ -315,6 +321,7 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-12 (timing)**: Subtitles are timed from Whisper's per-word times (DTW) with the silence filter off. Found on a real video: with the filter on, every word after a jingle was about 4 s early (whisper.cpp reports word times of the audio with the silence cut out), and a sentence began where the one before it ended. New setting *Subtitle timing* (words / classic).
 - **2026-12-12**: Cancel button on every running or waiting stage. The page no longer jumps while it updates (it keeps your scroll position and does not redraw when nothing changed). Voice and dub settings are folded.
 - **2026-12-11 (later)**: Redo single lines in the editor: 🎧 listen again (Arabic), ↻ translate again (English), results shown under the line to accept. English lines that need a look are now marked, with a **Next line to check** button. New terms: Fedora heard as "في دورة برقم", plus Stratis, glibc, slirp4netns, BoltDB, cgroups, coreutils, uutils, KeePassXC.
 - **2026-12-11**: Dub only what changed: every spoken sentence is remembered; "Dub again" speaks the changed lines, 🔊 speaks a line again with the same words, "Dub everything again" starts clean. Run history (Settings, `sawtak runs`) and `sawtak bench CLIP`. Built-in terms now reach an existing terms file (they were not applied before). New terms: SMB, APT, Immutable Mode, openSUSE, KDE, D-Bus, glibc, Stratis. A test keeps personal data out of the repo.
