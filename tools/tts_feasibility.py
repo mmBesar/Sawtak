@@ -8,16 +8,16 @@ is touched.  It answers three questions: does it sound like you, how long does i
 
 Set up once (the models, 2.5-5 GB, are downloaded once into HF_HOME):
 
-    python3 -m venv /mnt/data/ai/tts-test/.venv && . /mnt/data/ai/tts-test/.venv/bin/activate
+    python3 -m venv ~/tts-test/.venv && . ~/tts-test/.venv/bin/activate
     pip install -U qwen-tts soundfile
-    export HF_HOME=/mnt/data/ai/tts-test/hf-cache
+    export HF_HOME=~/tts-test/hf-cache
 
 Use a piece of your OWN voice, cut from a video you already have (no new recording needed):
 
-    python /mnt/data/ai/Sawtak/tools/tts_feasibility.py \
+    python <sawtak folder>/tools/tts_feasibility.py \
         --media /path/to/a-video-or-audio-with-your-voice.wav \
         --srt   /path/to/its-arabic-subtitles.srt \
-        --start 0 --end 15 --out /mnt/data/ai/tts-test/out
+        --start 0 --end 15 --out ~/tts-test/out
 
 Or give a ready clip and what it says:  --ref my.wav --ref-text "what I say in it"
 Add --model Qwen/Qwen3-TTS-12Hz-1.7B-Base for the bigger, better model (default is 0.6B).

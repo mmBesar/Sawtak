@@ -63,3 +63,5 @@
 ليب مايكرو = Leap Micro
 سبكتاكل = Spectacle
 ووركستيشن = Workstation
+ستراتيس = Stratis
+جيليبسي = glibc

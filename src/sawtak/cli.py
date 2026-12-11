@@ -31,6 +31,7 @@ from . import (
     modelscan,
     netguard,
     portable,
+    runlog,
     server,
     transcribe,
 )
@@ -362,6 +363,58 @@ def cmd_translate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_runs(args: argparse.Namespace) -> int:
+    """The run history: what each finished stage took and what changed since the run before."""
+    home = Path(args.home) if args.home else default_home()
+    print(runlog.report(runlog.load(home), args.stage, args.last))
+    return 0
+
+
+def cmd_bench(args: argparse.Namespace) -> int:
+    """Run every stage on a short clip and print how long each took, next to the earlier runs.
+
+    Use any short audio or video (one or two minutes is enough). Change one thing between two
+    runs (a setting, a model) and the report shows what it did to the time and the output. The
+    test job is removed afterwards unless you pass --keep."""
+    from . import dub, translate
+
+    src = Path(args.media)
+    if not src.is_file():
+        raise SawtakError(f"file not found: {src}")
+    engines = _engines_getter(args)()
+    home = Path(args.home) if args.home else default_home()
+    store = JobStore(home)
+    options = settings_mod.load(home)
+    if args.threads:
+        options.threads = args.threads
+    roots = [Path(d) for d in options.model_dirs] + [Path(s) for s in args.search]
+    roots += [Path(s) for s in os.environ.get("SAWTAK_SEARCH", "").split(os.pathsep) if s]
+    job_id = transcribe.add_media(store, src)
+    store.update(job_id, bench=True)
+    try:
+        print("1/3 Arabic subtitles ...")
+        transcribe.run_job(store, job_id, engines, options)
+        if store.get(job_id)["status"] != "done":
+            raise SawtakError(store.get(job_id)["error"] or "transcription failed")
+        print("2/3 English subtitles ...")
+        translate.run_translate(store, job_id, options, roots, None, args.description)
+        if store.get(job_id)["en"]["status"] != "done":
+            raise SawtakError(store.get(job_id)["en"].get("error") or "translation failed")
+        if dub.status(home, options, roots)["ready"]:
+            print("3/3 English dub ...")
+            dub.run_dub(store, job_id, options, roots)
+            if store.get(job_id)["dub"]["status"] != "done":
+                raise SawtakError(store.get(job_id)["dub"].get("error") or "dubbing failed")
+        else:
+            print("3/3 English dub skipped (no voice sample or voice environment yet).")
+    finally:
+        if not args.keep:
+            store.delete(job_id)
+    print()
+    print(runlog.report(runlog.load(home), last=args.last))
+    return 0
+
+
 def _need_config(args: argparse.Namespace) -> config_mod.Config:
     cfg = getattr(args, "_cfg", None)
     if cfg is None:
@@ -520,6 +573,20 @@ def build_parser() -> argparse.ArgumentParser:
     _engine_options(t)
     t.set_defaults(func=cmd_transcribe, network=False)
 
+    rn = sub.add_parser("runs", help="the run history: times, settings and what changed")
+    rn.add_argument("--home", help="Sawtak data folder")
+    rn.add_argument("--stage", choices=["transcribe", "translate", "dub"], default="")
+    rn.add_argument("--last", type=int, default=20, help="how many runs to show (0 = all)")
+    rn.set_defaults(func=cmd_runs, network=False)
+
+    bn = sub.add_parser("bench", help="run all stages on a short clip and compare with past runs")
+    bn.add_argument("media", help="a short audio or video file")
+    bn.add_argument("--description", default="", help="one line about the clip")
+    bn.add_argument("--keep", action="store_true", help="keep the test job when done")
+    bn.add_argument("--last", type=int, default=9, help="how many runs to show in the report")
+    _engine_options(bn)
+    bn.set_defaults(func=cmd_bench, network=False)
+
     tr = sub.add_parser("translate", help="stage 2: Arabic .srt -> English .srt (local model)")
     tr.add_argument("file", help="an Arabic SRT file")
     tr.add_argument("--out", help="where to write the English SRT (default: next to the input)")
@@ -539,9 +606,7 @@ def build_parser() -> argparse.ArgumentParser:
     sv.set_defaults(func=cmd_serve, network=False)
 
     su = sub.add_parser("setup", help="build the portable folder: config, engines, app, launcher")
-    su.add_argument(
-        "root", help="the folder to create or update, e.g. /mnt/data/ai/Sawtak-portable"
-    )
+    su.add_argument("root", help="the folder to create or update, e.g. /opt/sawtak-portable")
     su.add_argument(
         "--search", action="append", default=[], help="where to look for engines/models"
     )

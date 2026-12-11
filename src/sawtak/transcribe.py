@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import modelscan, repair, srt, storage, subsplit, terms, vocab
+from . import modelscan, repair, runlog, srt, storage, subsplit, terms, vocab
 from . import settings as settings_mod
 from .asrbench import _walk, find_binary, probe_duration
 from .errors import SawtakError
@@ -195,12 +195,12 @@ def make_preview(store: JobStore, job_id: str) -> None:
 
 
 def load_terms(home: Path) -> terms.Dictionary:
-    """The dictionary in <home>/terms.txt (created from the built-in list on first use)."""
+    """The built-in rules plus the dictionary in <home>/terms.txt (made on first use)."""
     path = home / "terms.txt"
     if not path.is_file():
         home.mkdir(parents=True, exist_ok=True)
         path.write_text(terms.default_text(), encoding="utf-8")
-    return terms.Dictionary.from_text(path.read_text(encoding="utf-8"))
+    return terms.Dictionary(terms.merged(path.read_text(encoding="utf-8")))
 
 
 def run_job(
@@ -305,6 +305,12 @@ def run_job(
             eta_seconds=0,
             took=round(time.monotonic() - started, 1),
         )
+        runlog.record(
+            store.home, "transcribe", job_id, time.monotonic() - started, seconds, settings,
+            {"speech": str(model), "vad": str(vad or "")},
+            {"subtitles": len(cues), "term fixes": total, "repairs": note or "none"},
+            bench=bool(store.get(job_id).get("bench")),
+        )  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - any failure must end up in the job, not crash
         store.step(job_id, current, status="error")
         store.update(job_id, status="error", error=str(exc), eta_seconds=None)

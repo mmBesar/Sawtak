@@ -213,3 +213,12 @@ ul.plan { margin:.4rem 0; padding-inline-start:1.2rem; font-size:.85rem; color:v
 .cue textarea:not(.ar) { direction:ltr; text-align:left; }
 [hidden] { display:none !important; }
 .clock { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* English editor: lines the next dub will speak again */
+.cue .side { display:flex; flex-direction:column; gap:.35rem; }
+.cue .speak { font-size:.9rem; background:var(--s0); border:1px solid transparent; border-radius:8px; cursor:pointer; padding:.2rem; line-height:1; }
+.cue .speak.on { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 22%,var(--s0)); }
+.cue.stale { border-inline-start:3px solid var(--accent); }
+.runs summary { cursor:pointer; font-weight:600; }
+.runs .run { display:flex; flex-wrap:wrap; gap:.2rem .8rem; padding:.4rem 0; border-top:1px solid var(--s0); }
+.runs .run .hint { flex-basis:100%; }

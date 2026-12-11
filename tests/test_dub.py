@@ -39,6 +39,9 @@ a = ap.parse_args()
 lines = json.loads(Path(a.lines).read_text())
 Path(a.out).mkdir(exist_ok=True)
 for i, x in enumerate(lines):
+    if Path(f"{a.out}/line_{x['n']}.wav").exists():
+        continue  # like the real engine: a line that already has audio is not spoken again
+    print(f"SPOKE {x['n']}", flush=True)
     secs = 0.4 + 0.05 * len(x["text"])  # longer text = longer speech
     with wave.open(f"{a.out}/line_{x['n']}.wav", "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
@@ -342,3 +345,72 @@ def test_job_json_carries_the_boards_clock_for_live_timers(tmp_path):
         assert abs(got["now"] - __import__("time").time()) < 5
     finally:
         httpd.shutdown()
+
+
+def _spoken(store, job) -> list[int]:
+    """The pieces the (fake) voice engine was asked to speak, per run, from the job log."""
+    runs: list[list[int]] = []
+    for line in store.read_log(job, 2000).splitlines():
+        if "--- dubbing:" in line or "to speak," in line and "0 piece" in line:
+            runs.append([])
+        if line.startswith("SPOKE ") and runs:
+            runs[-1].append(int(line.split()[1]))
+    return runs[-1] if runs else []
+
+
+@needs_ffmpeg
+def test_an_edit_speaks_only_the_changed_line(ready):
+    store, home, models = ready
+    job = store.create("x.mp3")["id"]
+    folder = store.dir(job)
+    (folder / "en.auto.srt").write_text(EN, encoding="utf-8")
+    run = settings.load(home)
+    dub.run_dub(store, job, run, [models])
+    assert sorted(_spoken(store, job)) == [1, 2, 4]
+    (folder / "en.reviewed.srt").write_text(EN.replace("Bye.", "Goodbye."), encoding="utf-8")
+    plan = dub.plan(home, folder, run, [models])
+    assert plan["dubbed"] and plan["todo"] == 1
+    assert [p["cached"] for p in plan["lines"]] == [True, True, False]
+    dub.run_dub(store, job, run, [models])
+    assert _spoken(store, job) == [4]
+    state = store.get(job)["dub"]
+    assert (state["status"], state["spoken"], state["reused"]) == ("done", 1, 2)
+    assert dub.plan(home, folder, run, [models])["todo"] == 0
+
+
+@needs_ffmpeg
+def test_a_line_can_be_spoken_again_with_the_same_words(ready):
+    store, home, models = ready
+    job = store.create("x.mp3")["id"]
+    (store.dir(job) / "en.auto.srt").write_text(EN, encoding="utf-8")
+    run = settings.load(home)
+    dub.run_dub(store, job, run, [models])
+    store.update(job, dub={**store.get(job)["dub"], "request": {"mode": "changed", "lines": [2]}})
+    dub.run_dub(store, job, run, [models])
+    assert _spoken(store, job) == [2]
+
+
+@needs_ffmpeg
+def test_dub_everything_and_a_new_voice_setting_speak_every_line(ready):
+    store, home, models = ready
+    job = store.create("x.mp3")["id"]
+    (store.dir(job) / "en.auto.srt").write_text(EN, encoding="utf-8")
+    run = settings.load(home)
+    dub.run_dub(store, job, run, [models])
+    store.update(job, dub={**store.get(job)["dub"], "request": {"mode": "all", "lines": []}})
+    dub.run_dub(store, job, run, [models])
+    assert sorted(_spoken(store, job)) == [1, 2, 4]
+    settings.save(home, {"tts_temperature": 0.5})  # a voice tweak: nothing remembered fits it
+    assert dub.plan(home, store.dir(job), settings.load(home), [models])["todo"] == 3
+
+
+@needs_ffmpeg
+def test_nothing_to_speak_just_rebuilds_the_audio(ready):
+    store, home, models = ready
+    job = store.create("x.mp3")["id"]
+    (store.dir(job) / "en.auto.srt").write_text(EN, encoding="utf-8")
+    run = settings.load(home)
+    dub.run_dub(store, job, run, [models])
+    (store.dir(job) / "dub.en.wav").unlink()
+    dub.run_dub(store, job, run, [models])
+    assert (store.dir(job) / "dub.en.wav").is_file() and store.get(job)["dub"]["spoken"] == 0

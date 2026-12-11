@@ -42,6 +42,20 @@ def parse_rules(text: str) -> list[tuple[str, str]]:
     return rules
 
 
+def merged(mine: str) -> list[tuple[str, str]]:
+    """The built-in rules (new ones arrive with every update) overlaid by YOUR file: a rule of
+    yours with the same "wrong" wins, and `word = word` switches a built-in rule off."""
+    rules = {}
+    for text in (default_text(), mine):
+        for line in text.splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                wrong, right = (part.strip() for part in line.split("=", 1))
+                if wrong and right:
+                    rules[wrong.lower()] = (wrong, right)
+    return [(w, r) for w, r in rules.values() if w != r]
+
+
 def default_text() -> str:
     return (Path(__file__).parent / "terms.default.txt").read_text(encoding="utf-8")
 

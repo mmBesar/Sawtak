@@ -115,7 +115,7 @@ cd /path/to/Sawtak-portable
 ./sawtak status         # shows the address and checks the engines and models
 ```
 
-Open the address it prints (for example `http://10.10.10.156:8080`). **There is no password:** use it
+Open the address it prints (for example `http://192.168.1.50:8080`). **There is no password:** use it
 only on a network you trust. To start at every boot: `./sawtak service install --enable`.
 
 **4. Stage 3 only: the voice environment**
@@ -168,9 +168,32 @@ numbers survive the translation, and automatic splitting of long lines.
 
 Upload your voice sample once. Sawtak writes down what you say in it (check the words, fix any mistake), and the
 voice box turns "ready". Press **Dub**. Every English sentence is spoken in your voice and placed at its subtitle time
-(a long one is sped up a little, 1.3× at most). A stopped dub continues where it stopped; a changed text, voice or
-setting starts clean. You get `dub.en.wav` and, for a video, a copy of the video with the new audio (the picture is not
+(a long one is sped up a little, 1.3× at most). You get `dub.en.wav` and, for a video, a copy of the video with the new audio (the picture is not
 re-encoded). The original sound can stay quietly underneath (a setting).
+
+**Only what changed is spoken again.** Every spoken sentence is remembered by its words and your voice settings.
+After you edit the English, **Dub again: changed lines only (N)** speaks just those sentences and rebuilds the audio,
+which takes minutes instead of hours. The same button with nothing to speak only rebuilds the audio (use it after
+changing the speed limit or the background volume). In the English editor, lines the next dub will speak are marked on the
+side, and the **🔊** button on a line speaks it again with the same words (a different take, or after you changed the
+pronunciation list); then press **Dub now (N)** at the top. **Dub everything again** forgets all and speaks every line.
+A new voice sample, model, precision or temperature changes the voice, so everything is spoken again by itself.
+
+### Run history and benchmark
+
+Every finished stage adds a line to `runs.jsonl` in the data folder: how long it took for how much audio, the settings
+and model names that matter, a few numbers about the result, and a short description of the computer. The page shows it in
+**Settings → Run history**; in the terminal use `sawtak runs`. Each run is compared with the run before it for the same
+stage and says what changed (for example `setting threads: 8 -> 12`) and the change in speed. To test on purpose, give
+any short clip (one or two minutes is enough):
+
+```bash
+./sawtak bench clip.mp4          # all three stages, then the report; the test job is removed
+./sawtak bench clip.mp4 --keep   # keep the test job, to look at the output in the page
+```
+
+Change one thing between two runs (a setting, a model) and the report shows what it did. Only numbers and model file
+names are stored: never file names, texts or folders.
 
 ### Downloading everything
 
@@ -260,6 +283,7 @@ against the model page at download time) is still there for people who want it; 
 | Command | What it does |
 |---|---|
 | `sawtak serve [--port 8080] [--search DIR]` | The web page, without the portable folder. |
+| `sawtak bench CLIP` / `sawtak runs` | Run all stages on a short clip and compare with past runs / show the run history. |
 | `sawtak transcribe FILE` | Stage 1 from the terminal: `FILE.ar.srt`. |
 | `sawtak translate FILE.ar.srt [--description …]` | Stage 2 from the terminal. |
 | `sawtak doctor` | CPU, RAM, disk, ffmpeg and plain-language findings (offline). |
@@ -279,6 +303,7 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-11**: Dub only what changed: every spoken sentence is remembered; "Dub again" speaks the changed lines, 🔊 speaks a line again with the same words, "Dub everything again" starts clean. Run history (Settings, `sawtak runs`) and `sawtak bench CLIP`. Built-in terms now reach an existing terms file (they were not applied before). New terms: SMB, APT, Immutable Mode, openSUSE, KDE, D-Bus, glibc, Stratis. A test keeps personal data out of the repo.
 - **2026-12-10**: Transcribe again from the saved file (stage 1). One ZIP with Arabic and English subtitles and audio. Subtitles in the browser's own fullscreen. README rewritten.
 - **2026-12-09**: Check for missing speech (Whisper is asked again where a long subtitle has very few words). Translation prompt: digits for numbers, never swap one product for another. More built-in terms and glossary names. Prefer the 8-bit Whisper file (2.8× faster encode, same text). Channel vocabulary for Whisper. Saved dictionary rules are no longer offered twice or duplicated.
 - **2026-12-08 and before**: stage 2 (English subtitles, English editor), stage 3 (the dub in your voice, voice sample written down automatically), spoken forms and numbers as words for the voice, whole-sentence dubbing, voice steadiness setting, live timers, tech-aware translation, the portable folder with `sawtak setup`, and a restart that keeps its port.

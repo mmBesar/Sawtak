@@ -31,7 +31,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, dub, modelscan, repair, srt, storage, terms, transcribe, translate, vocab
+from . import (
+    __version__,
+    dub,
+    modelscan,
+    repair,
+    runlog,
+    srt,
+    storage,
+    terms,
+    transcribe,
+    translate,
+    vocab,
+)
 from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
@@ -277,6 +289,8 @@ def make_handler(app: App):
                 return self._json(
                     dub.status(app.home, settings_mod.load(app.home), app.search_roots())
                 )
+            if path == "/api/runs":
+                return self._json({"runs": runlog.annotate(runlog.load(app.home))[-200:]})
             if path == "/api/glossary":
                 text = translate.load_glossary(app.home)
                 return self._send(200, text.encode(), "text/plain; charset=utf-8")
@@ -302,6 +316,10 @@ def make_handler(app: App):
                 tail = int(parse_qs(urlparse(self.path).query).get("tail", ["300"])[0])
                 text = app.store.read_log(job_id, max(10, min(tail, 5000)))
                 return self._send(200, text.encode(), "text/plain; charset=utf-8")
+            if what == "dubplan":
+                folder = app.store.dir(job_id)
+                return self._json(dub.plan(app.home, folder, settings_mod.load(app.home),
+                                           app.search_roots()))  # fmt: skip
             if what == "dub":
                 kind = parse_qs(urlparse(self.path).query).get("kind", ["wav"])[0]
                 return self._dub_file(job_id, state, "mp4" if kind == "mp4" else "wav")
@@ -352,9 +370,14 @@ def make_handler(app: App):
                 if (state.get("dub") or {}).get("status") in ("running", "queued"):
                     raise SawtakError("already dubbing")
                 dub.english_srt(app.store.dir(job_id))  # fails clearly if Stage 2 is not done
+                body = json.loads(self._body() or b"{}")
+                mode = "all" if body.get("mode") == "all" else "changed"
+                redo = [int(n) for n in body.get("lines") or []]
                 app.store.update(
-                    job_id, dub={"status": "queued", "pct": 0, "note": "", "error": ""}
-                )
+                    job_id,
+                    dub={"status": "queued", "pct": 0, "note": "", "error": "",
+                         "request": {"mode": mode, "lines": redo}},
+                )  # fmt: skip
                 app.worker.submit(job_id, "dub")
                 return self._json(app.store.get(job_id), 202)
             m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/translate", url.path)

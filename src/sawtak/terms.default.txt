@@ -37,3 +37,15 @@ KeyPassXC = KeePassXC
 Polket = polkit
 Lib Key Screen = libkscreen
 PCFM Qt = PCManFM-Qt
+
+# Names engines often get wrong in Linux and tech talk
+S&P = SMB
+ABT = APT
+Amputable Mode = Immutable Mode
+Commutable Mode = Immutable Mode
+Open Sousa = openSUSE
+KD-E = KDE
+Debus = D-Bus
+جيليبسي = glibc
+ستراتيس = Stratis
+ستراتيز = Stratis

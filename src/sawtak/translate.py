@@ -29,7 +29,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import modelscan, srt, subsplit
+from . import modelscan, runlog, srt, subsplit
 from . import settings as settings_mod
 from .asrbench import _walk, runs_on_this_machine
 from .errors import SawtakError
@@ -545,6 +545,13 @@ def run_translate(
         store.update(job_id, en={**store.get(job_id)["en"], "status": "done", "pct": 100,
                                  "note": "", "eta": 0, "flagged": len(flagged_of(folder)),
                                  "seconds": round(time.time() - started)})  # fmt: skip
+        state = store.get(job_id)
+        runlog.record(
+            home, "translate", job_id, time.time() - started, cues[-1].end if cues else 0,
+            settings, {"llm": state["en"].get("model", "")},
+            {"subtitles": len(cues), "flagged": len(flagged_of(folder))},
+            bench=bool(state.get("bench")),
+        )  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - shown on the card, never kills the worker
         store.log(job_id, f"FAILED: {exc}")
         store.update(

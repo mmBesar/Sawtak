@@ -61,7 +61,7 @@ const T = {
     voice_join: "طريقة النطق", join_sent: "جمل كاملة (طبيعي أكثر)", join_line: "سطراً سطراً", voice_temp: "ثبات الصوت واللكنة (أقل = أثبت)",
     voice_dtype: "دقة الحساب (bfloat16 قد يكون أسرع)", voice_batch: "عدد الجمل في الدفعة الواحدة",
     voice_reading: "جارٍ قراءة العينة…",
-    review_en: "راجع وعدّل الإنجليزية", en_bad: "سطر يحتاج مراجعتك", dub: "ابدأ الدبلجة بصوتك", redub: "أعد الدبلجة", dub_title: "الدبلجة بصوتك",
+    review_en: "راجع وعدّل الإنجليزية", en_bad: "سطر يحتاج مراجعتك", dub: "ابدأ الدبلجة بصوتك", redub: "أعد الدبلجة", dub_changed: "أعد الدبلجة للسطور المتغيّرة فقط", dub_rebuild: "أعد بناء الصوت (بدون نطق جديد)", dub_all: "أعد دبلجة كل شيء", dub_all_confirm: "سيُنطق كل سطر من جديد، وقد يستغرق ذلك ساعات. متأكد؟", lines_changed: "سطر يحتاج نطقاً جديداً", speak_again: "انطق هذا السطر مرة أخرى (بنفس النص)", dub_now: "دبلج الآن", dub_started: "بدأت الدبلجة", runs_title: "سجل التشغيلات", runs_hint: "كل مرحلة منتهية تُسجَّل هنا مع الوقت والإعدادات وما تغيّر عن المرة السابقة.", runs_none: "لا توجد تشغيلات بعد.", dub_title: "الدبلجة بصوتك",
     voice_box: "إعداد صوتك", voice_ok: "عينة صوتك جاهزة", voice_none: "لا توجد عينة صوت بعد: ارفع تسجيلاً إنجليزياً لصوتك (10 إلى 20 ثانية، نظيفاً)", voice_upload: "ارفع عينة صوتك",
     voice_text: "ما يُقال بالضبط في العينة (بالإنجليزية)", voice_py: "بايثون بيئة الصوت (فيها PyTorch)", voice_model: "مجلد نموذج الصوت", voice_bg: "بقاء الصوت الأصلي تحت الدبلجة (%)", voice_speed: "أقصى تسريع لجملة طويلة",
     voice_missing: "ينقص", dub_loading: "تحميل نموذج الصوت", dub_assembling: "تركيب الصوت", dub_wav: "تنزيل الصوت (WAV)", dub_mp4: "تنزيل الفيديو مدبلجاً", dub_none: "لا توجد ترجمة إنجليزية بعد: أنهِ المرحلة 2 أولاً", dub_slow: "على لوحتك قد تأخذ الدبلجة وقتاً طويلاً (عدة أضعاف مدة الكلام).",
@@ -112,7 +112,7 @@ const T = {
     voice_join: "How it speaks", join_sent: "Whole sentences (more natural)", join_line: "One line at a time", voice_temp: "Voice steadiness (lower = steadier accent)",
     voice_dtype: "Number precision (bfloat16 may be faster)", voice_batch: "Lines spoken together",
     voice_reading: "Reading your sample…",
-    review_en: "Review and edit the English", en_bad: "line(s) need your attention", dub: "Dub in my voice", redub: "Dub again", dub_title: "Dub in your voice",
+    review_en: "Review and edit the English", en_bad: "line(s) need your attention", dub: "Dub in my voice", redub: "Dub again", dub_changed: "Dub again: changed lines only", dub_rebuild: "Rebuild the audio (nothing new to speak)", dub_all: "Dub everything again", dub_all_confirm: "Every line will be spoken again. This can take hours. Sure?", lines_changed: "line(s) need new speech", speak_again: "Speak this line again (same words)", dub_now: "Dub now", dub_started: "Dubbing started", runs_title: "Run history", runs_hint: "Every finished stage is recorded with its time, settings and what changed since the run before.", runs_none: "No runs yet.", dub_title: "Dub in your voice",
     voice_box: "Your voice", voice_ok: "Your voice sample is ready", voice_none: "No voice sample yet: upload an English recording of your voice (10 to 20 seconds, clean)", voice_upload: "Upload your voice sample",
     voice_text: "Exactly what is said in the sample (English)", voice_py: "Python of the voice environment (has PyTorch)", voice_model: "Voice model folder", voice_bg: "Original sound kept under the dub (%)", voice_speed: "Most a long line may be sped up",
     voice_missing: "Missing", dub_loading: "Loading the voice model", dub_assembling: "Putting the audio together", dub_wav: "Download audio (WAV)", dub_mp4: "Download dubbed video", dub_none: "No English subtitles yet: finish stage 2 first", dub_slow: "On your board, dubbing can take a long time (several times the length of the speech).",
@@ -248,7 +248,7 @@ function renderSettings() {
         onchange: async (e) => { try { await putSettings({ llm_url: e.target.value.trim() }); toast(tr("saved")); } catch { toast(tr("failed")); } } }),
       el("div", { class: "hint" }, tr("llm_url_hint")));
     const f4 = el("div", { class: "field" }, el("label", {}, tr("llm_bin")),
-      el("input", { type: "text", class: "num mono", dir: "ltr", placeholder: "/mnt/data/ai/llama/opi6-debian13-new/bin/llama-server", value: info.settings.llm_bin || "",
+      el("input", { type: "text", class: "num mono", dir: "ltr", placeholder: "/path/to/llama-server", value: info.settings.llm_bin || "",
         onchange: async (e) => { try { await putSettings({ llm_bin: e.target.value.trim() }); toast(tr("saved")); } catch { toast(tr("failed")); } } }));
     const f5 = el("div", { class: "field" }, el("label", {}, tr("llm_args")),
       el("input", { type: "text", class: "num mono", dir: "ltr", value: info.settings.llm_args ?? "",
@@ -264,6 +264,20 @@ function renderSettings() {
     body.append(el("div", { class: "field" }, el("label", {}, tr("engine")),
       el("div", { class: "hint mono", dir: "ltr" }, g.ok ? `${g.whisper_bin}\n${g.whisper_model}\nVAD: ${g.vad_model || "—"}\nthreads: ${g.threads}` : g.error)));
   }
+  const hist = el("details", { class: "field runs" }, el("summary", {}, tr("runs_title")), el("div", { class: "hint" }, tr("runs_hint")));
+  hist.addEventListener("toggle", async () => {
+    if (!hist.open || hist.dataset.done) return; hist.dataset.done = "1";
+    try {
+      const { runs } = await api("/api/runs");
+      const clock = (x) => fmtClock(x);
+      const rows = runs.slice().reverse().slice(0, 30).map((r) => el("div", { class: "run", dir: "ltr" },
+        el("b", {}, `${r.stage} · ${clock(r.seconds)} / ${clock(r.audio_seconds)}`),
+        el("span", {}, `${r.speed ?? "-"}x${r.delta != null ? ` (${r.delta > 0 ? "+" : ""}${r.delta}%)` : ""}${r.bench ? " · bench" : ""}`),
+        ...r.changed.map((c) => el("div", { class: "hint mono" }, c))));
+      hist.append(...(rows.length ? rows : [el("div", { class: "hint" }, tr("runs_none"))]));
+    } catch (e) { hist.append(el("div", { class: "hint" }, e.message)); }
+  });
+  body.append(hist);
 }
 
 
@@ -332,7 +346,7 @@ function renderFiles() {
   body.append(el("div", { class: "field" }, el("h4", {}, tr("auto")),
     el("label", { class: "row" }, el("input", { type: "checkbox", checked: !!st.auto_delete_audio, onchange: (e) => put({ auto_delete_audio: e.target.checked }) }), tr("a_audio")),
     el("label", {}, tr("a_days")), el("input", { type: "number", min: "0", max: "3650", class: "num", value: String(st.auto_clean_days || 0), onchange: (e) => put({ auto_clean_days: Number(e.target.value) }) }),
-    el("label", {}, tr("a_export")), el("input", { type: "text", class: "num mono", dir: "ltr", placeholder: "/mnt/data/subtitles", value: st.export_dir || "", onchange: (e) => put({ export_dir: e.target.value.trim() }) })));
+    el("label", {}, tr("a_export")), el("input", { type: "text", class: "num mono", dir: "ltr", placeholder: "/path/to/subtitles", value: st.export_dir || "", onchange: (e) => put({ export_dir: e.target.value.trim() }) })));
   renderCleanSummary();
 }
 
@@ -404,7 +418,7 @@ function renderStagePanel() {
   $("#file").accept = view === "2" ? ".srt" : "audio/*,video/*,.mkv,.m4a,.wav,.mp3,.mp4,.webm,.ogg,.flac,.srt";
   const three = view === "3";
   $("#drop").hidden = three; $("#jobs").hidden = false; $("#stage3-note").hidden = true;
-  if (three) loadVoice();
+  if (three) { loadVoice(); Object.keys(plans).forEach((k) => delete plans[k]); }
   renderModelRow(); renderJobs();
 }
 function renderStages() {
@@ -480,6 +494,17 @@ function renderJobs() {
   if (view === "3") root.prepend(voiceBox());
 }
 const descDraft = {};
+const plans = {}; // per job: which spoken pieces are remembered (null while loading)
+async function refreshPlan(id) {
+  plans[id] = null;
+  try { plans[id] = await api(`/api/jobs/${id}/dubplan`); } catch (e) { plans[id] = false; }
+  renderJobs();
+}
+async function startDub(id, body) {
+  const upd = await api(`/api/jobs/${id}/dub`, { method: "POST", body: JSON.stringify(body) });
+  const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd;
+  delete plans[id]; renderJobs(); follow(upd);
+}
 function jobCard2(j) {
   const en = j.en || {}, busy = en.status === "queued" || en.status === "running";
   const card = el("div", { class: "job", "data-id": j.id },
@@ -567,13 +592,17 @@ function jobCard3(j) {
     card.append(d.video ? el("video", { controls: true, playsinline: true, src: `/api/jobs/${j.id}/dub?kind=mp4`, style: "width:100%;max-height:50vh;border-radius:10px;margin-top:.6rem" })
       : el("audio", { controls: true, src: `/api/jobs/${j.id}/dub?kind=wav`, style: "width:100%;margin-top:.6rem" }));
   }
+  const pl = plans[j.id], done = d.status === "done";
+  if (done && pl === undefined) refreshPlan(j.id);
+  const todo = pl ? pl.todo : 0, ready = voice && voice.ready;
+  const go = (body) => async () => { try { await startDub(j.id, body); } catch (e) { toast(e.message); } };
   const btns = el("div", { class: "row", style: "margin-top:.8rem" },
-    el("button", { class: "btn" + (d.status === "done" ? "" : " primary"), disabled: busy || !(voice && voice.ready), onclick: async () => {
-      try { const upd = await api(`/api/jobs/${j.id}/dub`, { method: "POST", body: "{}" });
-        const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd); } catch (e) { toast(e.message); }
-    } }, tr(d.status === "done" ? "redub" : "dub")),
+    el("button", { class: "btn" + (done ? "" : " primary"), disabled: busy || !ready, onclick: go({ mode: "changed" }) },
+      !done ? tr("dub") : todo ? `${tr("dub_changed")} (${todo})` : tr("dub_rebuild")),
+    done ? el("button", { class: "btn", disabled: busy || !ready, onclick: () => { if (confirm(tr("dub_all_confirm"))) go({ mode: "all" })(); } }, tr("dub_all")) : null,
     el("button", { class: "btn", onclick: () => openAudit(j.id, "en") }, tr("review_en")));
-  if (d.status === "done" && d.seconds) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(d.seconds)}`));
+  if (done && d.seconds) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(d.seconds)}`));
+  if (done && todo) card.append(el("div", { class: "hint" }, `${todo} ${tr("lines_changed")}`));
   if (d.status === "done") {
     btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/dub?kind=wav`, download: "" }, tr("dub_wav")));
     if (d.video) btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/dub?kind=mp4`, download: "" }, tr("dub_mp4")));
@@ -589,6 +618,7 @@ function follow(job) {
   const es = new EventSource(`/api/jobs/${job.id}/events`); sources[job.id] = es;
   es.onmessage = (m) => {
     const j = JSON.parse(m.data); const i = jobs.findIndex((x) => x.id === j.id);
+    if (i >= 0 && (jobs[i].dub || {}).status !== (j.dub || {}).status) delete plans[j.id];
     if (i >= 0) jobs[i] = j; else jobs.unshift(j);
     renderJobs();
     const busy = ["queued", "running"].includes(j.status) || ["en", "dub"].some((k) => j[k] && ["queued", "running"].includes(j[k].status));
@@ -624,6 +654,34 @@ drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f)
 
 // ---------------------------------------------------------------- the audit editor
 let cur = null, cues = [], dirty = false, activeIdx = -1, cueLang = "ar";
+let dubPlan = null; const redoMarks = new Set(); // English editor: what a dub would speak now
+const pieceOf = (n) => (dubPlan ? dubPlan.lines.find((p) => n >= p.n && n <= p.last) : null);
+function markCues() {
+  const rows = $("#cues").children, on = cueLang === "en" && dubPlan && dubPlan.dubbed;
+  [...rows].forEach((row, i) => {
+    const p = on ? pieceOf(i + 1) : null, b = row.querySelector(".speak");
+    row.classList.toggle("stale", !!p && !p.cached);
+    if (b) { b.hidden = !(p && p.n === i + 1); b.classList.toggle("on", !!p && redoMarks.has(p.n)); }
+  });
+  const btn = $("#audit-dub");
+  btn.hidden = !(cueLang === "en" && voice && voice.ready && dubPlan);
+  if (!btn.hidden) {
+    const extra = [...redoMarks].filter((n) => dubPlan.lines.some((p) => p.n === n && p.cached)).length;
+    btn.textContent = `${tr("dub_now")} (${dubPlan.todo + extra})`;
+  }
+}
+async function loadDubPlan() {
+  dubPlan = null; redoMarks.clear();
+  if (cueLang === "en" && cur) { try { dubPlan = await api(`/api/jobs/${cur.id}/dubplan`); } catch (e) { dubPlan = null; } }
+  markCues();
+}
+$("#audit-dub").onclick = async () => {
+  try {
+    if (dirty) await saveCues(true);
+    await startDub(cur.id, { mode: "changed", lines: [...redoMarks] });
+    toast(tr("dub_started")); await closeAudit(); setView("3");
+  } catch (e) { toast(e.message); }
+};
 const video = $("#video");
 
 async function openAudit(id, lang = "ar") {
@@ -637,6 +695,8 @@ async function openAudit(id, lang = "ar") {
     $("#suggest").hidden = true; $("#saved").hidden = true;
     watchPreview(job);
     renderCues();
+    if (voice === null) { try { voice = await api("/api/voice"); } catch (e) { /* no voice info */ } }
+    loadDubPlan();
     const a = $("#audit"); a.classList.add("open"); a.setAttribute("aria-hidden", "false");
   } catch (e) { toast(e.message); }
 }
@@ -740,10 +800,12 @@ function renderCues() {
       onclick: (e) => { if (ta.value.includes(ch.after)) { ta.value = ta.value.replace(ch.after, ch.before); c.text = ta.value; dirty = true; fit(ta); e.target.remove(); } } },
       `${ch.before} ← ${ch.after}`)));
     const row = el("div", { class: "cue" + (c.bad ? " flag" : ""), "data-i": i },
-      el("button", { class: "time", onclick: () => { video.currentTime = c.start + 0.01; video.play(); } }, fmtTime(c.start)),
+      el("div", { class: "side" }, el("button", { class: "time", onclick: () => { video.currentTime = c.start + 0.01; video.play(); } }, fmtTime(c.start)),
+        en ? el("button", { class: "speak", hidden: true, title: tr("speak_again"), onclick: (e) => { const p = pieceOf(i + 1); if (!p) return; if (redoMarks.has(p.n)) redoMarks.delete(p.n); else redoMarks.add(p.n); markCues(); } }, "🔊") : null),
       el("div", {}, ta, chips));
     root.append(row); requestAnimationFrame(() => fit(ta));
   });
+  markCues();
 }
 function updateOverlay() {
   const o = $("#overlay"); o.style.opacity = prefs.overlay ? 1 : 0;
@@ -762,6 +824,7 @@ async function saveCues(quiet) {
   try {
     const r = await api(`/api/jobs/${cur.id}/cues?lang=${cueLang}`, { method: "PUT", body: JSON.stringify({ cues: cues.map(({ start, end, text }) => ({ start, end, text })) }) });
     dirty = false;
+    if (cueLang === "en") { delete plans[cur.id]; try { dubPlan = await api(`/api/jobs/${cur.id}/dubplan`); markCues(); } catch (e) { /* plan unavailable */ } }
     if (!quiet) { const s = $("#saved"); s.hidden = false; setTimeout(() => (s.hidden = true), 1800); showSuggestions(r.suggestions || []); }
   } catch (e) { toast(tr("failed") + ": " + e.message); }
 }

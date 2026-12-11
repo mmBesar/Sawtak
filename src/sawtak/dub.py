@@ -7,7 +7,8 @@
     3. the lines are placed at their subtitle times into one WAV (dub.en.wav),
     4. for a video, a copy with the new audio is made (dub.mp4), the picture is not re-encoded.
 
-Everything is plain files in the job folder, so a stopped dub resumes where it was.
+Everything is plain files in the job folder. Every spoken line is remembered by its words and
+voice (dub/cache), so a stopped dub resumes and an edit speaks only the lines that changed.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import time
 import wave
 from pathlib import Path
 
-from . import pronounce, srt
+from . import pronounce, runlog, srt
 from . import settings as settings_mod
 from .errors import SawtakError
 from .jobs import JobStore
@@ -266,10 +267,87 @@ def lines_of(path: Path, said: dict[str, str] | None = None, join: bool = True) 
         start, end = g[0].start, g[-1].end
         nxt = groups[i + 1][0].start if i + 1 < len(groups) else end + 1.0
         slot = max(end - start, min(nxt - start, (end - start) * 1.25))
-        out.append({"n": numbers.get(id(g[0]), i + 1), "text": text,
+        out.append({"n": numbers.get(id(g[0]), i + 1), "last": numbers.get(id(g[-1]), i + 1),
+                    "text": text,
                     "say": pronounce.spoken(text, said or {}), "start": start,
                     "slot": round(slot, 3)})  # fmt: skip
     return out
+
+
+# ---- remembering every spoken line, so only what changed is spoken again ---------------------
+def voice_id(home: Path, settings: settings_mod.Settings, model: str) -> str:
+    """Everything that changes how a line SOUNDS (not what it says): your voice sample, the model,
+    the voice settings and the speaking code itself. A remembered line is reused only while this
+    stays the same, so a new model or a tweak re-speaks everything by itself."""
+    ref = reference(home)
+    sample = hashlib.sha256(ref.read_bytes()).hexdigest() if ref.is_file() else ""
+    code = hashlib.sha256(WORKER.read_bytes()).hexdigest()
+    parts = [sample, settings.voice_text, Path(model).name if model else "",
+             settings.tts_dtype, str(settings.tts_temperature), code]  # fmt: skip
+    return hashlib.sha256("\x00".join(parts).encode()).hexdigest()
+
+
+def line_key(voice: str, line: dict) -> str:
+    """The name of a remembered line: the voice plus the exact words that are spoken."""
+    return hashlib.sha256(f"{voice}\x00{line.get('say') or line['text']}".encode()).hexdigest()[:24]
+
+
+def plan(home: Path, folder: Path, settings: settings_mod.Settings, roots: list[Path]) -> dict:
+    """Which spoken pieces are already remembered (`cached`) and which a dub would speak."""
+    lines = lines_of(english_srt(folder), pronounce.load(home), settings.dub_join)
+    model = find_tts_model(roots, settings.tts_model)
+    voice = voice_id(home, settings, str(model or ""))
+    cache = folder / "dub" / "cache"
+    have = {p.stem for p in cache.glob("*.wav")} if cache.is_dir() else set()
+    pieces = [{"n": x["n"], "last": x["last"], "cached": line_key(voice, x) in have}
+              for x in lines]  # fmt: skip
+    return {"lines": pieces, "total": len(pieces), "dubbed": bool(have),
+            "todo": sum(not x["cached"] for x in pieces)}  # fmt: skip
+
+
+def _speak(
+    store: JobStore,
+    job_id: str,
+    info: dict,
+    settings: settings_mod.Settings,
+    home: Path,
+    folder: Path,
+) -> None:
+    """Run the voice engine on the lines that still have no audio file."""
+    cmd = [info["python"], str(WORKER), "--model", info["model"], "--ref", str(reference(home)),
+           "--ref-text", settings.voice_text, "--lines", str(folder / "dub" / "lines.json"),
+           "--out", str(folder / "dub"), "--threads", str(settings.threads),
+           "--batch", str(settings.tts_batch), "--dtype", settings.tts_dtype,
+           "--temperature", str(settings.tts_temperature)]  # fmt: skip
+    store.log(job_id, "--- dubbing: " + " ".join(cmd))
+    store.update(job_id, dub={**store.get(job_id)["dub"], "note": "loading"})
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "TOKENIZERS_PARALLELISM": "false"}
+    with (folder / "log.txt").open("a", encoding="utf-8") as log:
+        proc = subprocess.Popen(  # noqa: S603
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            errors="replace", env=env,
+        )  # fmt: skip
+        first = None
+        for raw in proc.stdout:  # type: ignore[union-attr]
+            log.write(raw)
+            log.flush()
+            if raw.startswith("PROGRESS "):
+                _, done, total = raw.split()
+                done, total = int(done), int(total)
+                first = first or (time.time(), done)
+                gone = time.time() - first[0]
+                moved = done - first[1]
+                eta = round(gone / moved * (total - done)) if moved > 0 else None
+                now = store.get(job_id)["dub"]
+                store.update(
+                    job_id,
+                    dub={**now, "pct": round(100 * done / total), "note": f"{done}/{total}",
+                         "eta": eta},
+                )  # fmt: skip
+        code = proc.wait()
+    if code != 0:
+        tail = "\n".join((folder / "log.txt").read_text(encoding="utf-8").splitlines()[-6:])
+        raise SawtakError(f"the voice engine stopped (exit code {code}):\n{tail}")
 
 
 def run_dub(
@@ -277,6 +355,7 @@ def run_dub(
 ) -> None:
     home, folder = store.home, store.dir(job_id)
     started = time.time()
+    request = (store.get(job_id).get("dub") or {}).get("request") or {}
     store.update(job_id, dub={"status": "running", "pct": 0, "note": "", "error": "",
                               "started_at": started})  # fmt: skip
     try:
@@ -294,53 +373,40 @@ def run_dub(
         if not lines:
             raise SawtakError("the English subtitles are empty")
         work = folder / "dub"
-        work.mkdir(exist_ok=True)
-        # Spoken lines are kept only to RESUME an interrupted dub of exactly the same text, voice
-        # and settings. A finished dub, or any change, starts clean (else old audio is reused).
-        signature = hashlib.sha256(
-            json.dumps([lines, settings.tts_dtype, settings.tts_temperature, settings.voice_text,
-                        reference(home).stat().st_mtime_ns]).encode()
-        ).hexdigest()  # fmt: skip
-        mark = work / "signature.txt"
-        if (work / "finished").exists() or not mark.is_file() or mark.read_text() != signature:
-            for old in [*work.glob("line_*.wav"), work / "finished"]:
-                old.unlink(missing_ok=True)
-        mark.write_text(signature)
+        cache = work / "cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        voice = voice_id(home, settings, info["model"])
+        keys = {x["n"]: line_key(voice, x) for x in lines}
+        if request.get("mode") == "all":  # forget everything, speak every line again
+            for old in cache.glob("*.wav"):
+                old.unlink()
+        for n in request.get("lines") or []:  # speak these lines again, same words
+            if n in keys:
+                (cache / f"{keys[n]}.wav").unlink(missing_ok=True)
+        for old in [*work.glob("line_*.wav"), work / "finished"]:
+            old.unlink(missing_ok=True)
+        fresh = []  # the pieces that have to be spoken now
+        for x in lines:
+            hit = cache / f"{keys[x['n']]}.wav"
+            if hit.is_file():
+                shutil.copyfile(hit, work / f"line_{x['n']}.wav")
+            else:
+                fresh.append(x["n"])
+        reused = len(lines) - len(fresh)
         (work / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
-        cmd = [info["python"], str(WORKER), "--model", info["model"], "--ref", str(reference(home)),
-               "--ref-text", settings.voice_text, "--lines", str(folder / "dub" / "lines.json"),
-               "--out", str(folder / "dub"), "--threads", str(settings.threads),
-               "--batch", str(settings.tts_batch), "--dtype", settings.tts_dtype,
-               "--temperature", str(settings.tts_temperature)]  # fmt: skip
-        store.log(job_id, "--- dubbing: " + " ".join(cmd))
-        store.update(job_id, dub={**store.get(job_id)["dub"], "note": "loading"})
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "TOKENIZERS_PARALLELISM": "false"}
-        with (folder / "log.txt").open("a", encoding="utf-8") as log:
-            proc = subprocess.Popen(  # noqa: S603
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                errors="replace", env=env,
-            )  # fmt: skip
-            first = None
-            for raw in proc.stdout:  # type: ignore[union-attr]
-                log.write(raw)
-                log.flush()
-                if raw.startswith("PROGRESS "):
-                    _, done, total = raw.split()
-                    done, total = int(done), int(total)
-                    first = first or (time.time(), done)
-                    gone = time.time() - first[0]
-                    moved = done - first[1]
-                    eta = round(gone / moved * (total - done)) if moved > 0 else None
-                    now = store.get(job_id)["dub"]
-                    store.update(
-                        job_id,
-                        dub={**now, "pct": round(100 * done / total), "note": f"{done}/{total}",
-                             "eta": eta},
-                    )  # fmt: skip
-            code = proc.wait()
-        if code != 0:
-            tail = "\n".join((folder / "log.txt").read_text(encoding="utf-8").splitlines()[-6:])
-            raise SawtakError(f"the voice engine stopped (exit code {code}):\n{tail}")
+        store.log(job_id, f"dub: {len(fresh)} piece(s) to speak, {reused} remembered")
+        try:
+            if fresh:
+                _speak(store, job_id, info, settings, home, folder)
+        finally:  # keep every finished line, even from a run that was stopped half way
+            for x in lines:
+                src, dst = work / f"line_{x['n']}.wav", cache / f"{keys[x['n']]}.wav"
+                if src.is_file() and not dst.exists():
+                    try:
+                        if wav_seconds(src) > 0:
+                            shutil.copyfile(src, dst)
+                    except (wave.Error, EOFError, OSError):
+                        src.unlink(missing_ok=True)
         store.update(job_id, dub={**store.get(job_id)["dub"], "note": "assembling", "eta": None})
         state = store.get(job_id)
         media = folder / state["media"] if state.get("media") else None
@@ -351,21 +417,30 @@ def run_dub(
         has_video = bool(media and media.is_file() and media.suffix.lower() in VIDEO_EXT)
         if has_video:
             mux(media, wav, folder / "dub.mp4", settings.dub_background)
-        spoken = sum(wav_seconds(f) for f in (folder / "dub").glob("line_*.wav")
-                     if ".fast" not in f.name)  # fmt: skip
+        spoken = sum(wav_seconds(work / f"line_{n}.wav") for n in fresh
+                     if (work / f"line_{n}.wav").is_file())  # fmt: skip
         took = time.time() - started
         (folder / "dub" / "finished").write_text("done")
         factor = took / max(spoken, 1)
         store.log(
             job_id,
-            f"dub done in {took:.0f}s: {spoken:.0f}s of speech, {settings.tts_dtype}, "
-            f"batch {settings.tts_batch}, real-time factor {factor:.1f}",
+            f"dub done in {took:.0f}s: {spoken:.0f}s of new speech ({len(fresh)} pieces, "
+            f"{reused} remembered), {settings.tts_dtype}, batch {settings.tts_batch}, "
+            f"real-time factor {factor:.1f}",
         )
         store.update(
             job_id,
             dub={"status": "done", "pct": 100, "note": "", "error": "", "video": has_video,
-                 "seconds": round(time.time() - started)},
+                 "seconds": round(time.time() - started), "spoken": len(fresh),
+                 "reused": reused},
         )  # fmt: skip
+        if fresh:  # a run that spoke nothing says nothing about the voice engine's speed
+            runlog.record(
+                home, "dub", job_id, took, spoken, settings, {"tts": info["model"]},
+                {"pieces spoken": len(fresh), "pieces remembered": reused,
+                 "speech seconds": round(spoken)},
+                bench=bool(store.get(job_id).get("bench")),
+            )  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - shown on the card, never kills the worker
         store.log(job_id, f"DUB FAILED: {exc}")
         now = store.get(job_id).get("dub") or {}
