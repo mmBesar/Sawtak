@@ -15,9 +15,11 @@ from __future__ import annotations
 import dataclasses
 import fnmatch
 import json
+import os
 import queue
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -435,8 +437,11 @@ class Worker:
         self._engines = engines
         self._translate = translate  # callable(job_id) for stage 2
         self._dub = dub  # callable(job_id) for stage 3
-        self._queue: queue.Queue[str] = queue.Queue()
+        self._queue: queue.Queue[tuple[str, str]] = queue.Queue()
+        self._lock = threading.Lock()
         self.working = False
+        self.current: tuple[str, str] | None = None  # the stage running now: (job id, kind)
+        self._cancelled: set[tuple[str, str]] = set()
         threading.Thread(target=self._loop, daemon=True).start()
 
     def submit(self, job_id: str, kind: str = "transcribe") -> None:
@@ -446,27 +451,104 @@ class Worker:
         """True while a stage is running or waiting (the board does one thing at a time)."""
         return self.working or not self._queue.empty()
 
+    def cancel(self, job_id: str) -> bool:
+        """Stop this job's stage: the one running now (its programs are stopped) or one still
+        waiting in line (it is skipped). False when the job has nothing running or waiting."""
+        with self._lock:
+            kinds = [k for j, k in list(self._queue.queue) if j == job_id]
+            running = self.current is not None and self.current[0] == job_id
+            if not kinds and not running:
+                return False
+            self._cancelled.update((job_id, k) for k in kinds)
+            if running:
+                self._cancelled.add(self.current)
+        for kind in kinds:
+            self._mark_cancelled(job_id, kind)  # a waiting stage shows it at once
+        if running:
+            threading.Thread(target=self._keep_stopping, args=(self.current,), daemon=True).start()
+        return True
+
+    def _keep_stopping(self, key: tuple[str, str]) -> None:
+        """A stage may start another program after the first one dies (a retry, the next step):
+        keep stopping until that stage has ended."""
+        for _ in range(240):
+            if self.current != key:
+                return
+            stop_children()
+            time.sleep(0.5)
+
     def _loop(self) -> None:
         while True:
             job_id, kind = self._queue.get()
-            self.working = True
+            with self._lock:
+                self.working = True
+                self.current = (job_id, kind)
+                skip = (job_id, kind) in self._cancelled
             try:
-                self._run_one(job_id, kind)
+                if not skip:
+                    self._run_one(job_id, kind)
             finally:
-                self.working = False
+                with self._lock:
+                    was = (job_id, kind) in self._cancelled
+                    self._cancelled.discard((job_id, kind))
+                    self.working = False
+                    self.current = None
+                if was:
+                    self._mark_cancelled(job_id, kind)
+
+    def _mark_cancelled(self, job_id: str, kind: str) -> None:
+        note = "Cancelled by you."
+        self.store.log(job_id, f"--- {kind} cancelled")
+        state = self.store.get(job_id)
+        if kind == "transcribe":
+            self.store.update(job_id, status="error", error=note, eta_seconds=None)
+        elif kind == "translate":
+            self.store.update(
+                job_id, en={**(state.get("en") or {}), "status": "error", "error": note}
+            )
+        elif kind == "dub":
+            self.store.update(
+                job_id, dub={**(state.get("dub") or {}), "status": "error", "error": note}
+            )
 
     def _run_one(self, job_id: str, kind: str) -> None:
-        if True:
-            if kind == "translate":
-                self._translate(job_id)  # reports its own errors in the job
-                return
-            if kind == "dub":
-                self._dub(job_id)
-                return
+        if kind == "translate":
+            self._translate(job_id)  # reports its own errors in the job
+            return
+        if kind == "dub":
+            self._dub(job_id)
+            return
+        try:
+            run_job(self.store, job_id, self._engines(), preview=True)
+        except Exception as exc:  # noqa: BLE001 - e.g. engines not found
+            self.store.update(job_id, status="error", error=str(exc))
+
+
+def stop_children() -> None:
+    """Stop every program this one started (Whisper, the voice program, the translation server).
+    Linux only: it reads /proc. The stage then fails by itself and the worker marks it cancelled."""
+    me = os.getpid()
+    parent: dict[int, int] = {}
+    for entry in Path("/proc").iterdir():
+        if entry.name.isdigit():
             try:
-                run_job(self.store, job_id, self._engines(), preview=True)
-            except Exception as exc:  # noqa: BLE001 - e.g. engines not found
-                self.store.update(job_id, status="error", error=str(exc))
+                parent[int(entry.name)] = int(
+                    (entry / "stat").read_text().rsplit(")", 1)[1].split()[1]
+                )
+            except (OSError, ValueError, IndexError):
+                continue
+    mine, grew = {me}, True
+    while grew:
+        grew = False
+        for pid, ppid in parent.items():
+            if ppid in mine and pid not in mine:
+                mine.add(pid)
+                grew = True
+    for pid in mine - {me}:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
 
 
 def add_media(store: JobStore, src: Path, name: str | None = None) -> str:

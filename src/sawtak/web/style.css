@@ -227,3 +227,5 @@ ul.plan { margin:.4rem 0; padding-inline-start:1.2rem; font-size:.85rem; color:v
 .cue .again.on { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 22%,var(--s0)); }
 .cue .sugg { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.3rem; }
 .cue .sugg .chip { text-align:start; max-width:100%; white-space:normal; }
+.settings-fold { margin-top:.6rem; }
+.settings-fold > summary { cursor:pointer; font-weight:600; padding:.35rem 0; }

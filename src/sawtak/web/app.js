@@ -66,7 +66,7 @@ const T = {
     voice_text: "ما يُقال بالضبط في العينة (بالإنجليزية)", voice_py: "بايثون بيئة الصوت (فيها PyTorch)", voice_model: "مجلد نموذج الصوت", voice_bg: "بقاء الصوت الأصلي تحت الدبلجة (%)", voice_speed: "أقصى تسريع لجملة طويلة",
     voice_missing: "ينقص", dub_loading: "تحميل نموذج الصوت", dub_assembling: "تركيب الصوت", dub_wav: "تنزيل الصوت (WAV)", dub_mp4: "تنزيل الفيديو مدبلجاً", dub_none: "لا توجد ترجمة إنجليزية بعد: أنهِ المرحلة 2 أولاً", dub_slow: "على لوحتك قد تأخذ الدبلجة وقتاً طويلاً (عدة أضعاف مدة الكلام).",
     translate: "ترجم إلى الإنجليزية", retranslate: "أعد الترجمة", download_en: "تنزيل SRT إنجليزي", desc_label: "وصف قصير للفيديو (يساعد المترجم)", desc_ph: "مثال: مراجعة نظام فيدورا ٤٤ وركستيشن على Orange Pi",
-    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك (اضغط لعرضها)", next_bad: "السطر التالي للمراجعة", hear_again: "اسمع هذا السطر من جديد", translate_again: "ترجم هذا السطر من جديد", redo_hear: "اسمع من جديد", redo_translate: "ترجم من جديد", working: "جارٍ العمل… قد يستغرق دقيقة", sug_plain: "بدون فلتر الصمت", sug_hint: "بقاموس الأسماء", sug_again: "ترجمة جديدة", keep_mine: "أبقِ نصي", nothing_new: "لا اقتراح مختلف عن نصك", all_good: "لا شيء آخر للمراجعة", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 و -np 1 (طلب واحد، ذاكرة أقل). المعالج فقط دائماً إلا إذا اخترت جهازاً بـ -dev.", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
+    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك (اضغط لعرضها)", next_bad: "السطر التالي للمراجعة", cancel_run: "إلغاء التشغيل", cancel_confirm: "إلغاء هذه المرحلة؟ يتوقف البرنامج الآن، وما تم حفظه يبقى (جمل الدبلجة المنطوقة تبقى محفوظة).", cancelled: "تم الإلغاء", voice_settings: "إعدادات الصوت والدبلجة", hear_again: "اسمع هذا السطر من جديد", translate_again: "ترجم هذا السطر من جديد", redo_hear: "اسمع من جديد", redo_translate: "ترجم من جديد", working: "جارٍ العمل… قد يستغرق دقيقة", sug_plain: "بدون فلتر الصمت", sug_hint: "بقاموس الأسماء", sug_again: "ترجمة جديدة", keep_mine: "أبقِ نصي", nothing_new: "لا اقتراح مختلف عن نصك", all_good: "لا شيء آخر للمراجعة", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 و -np 1 (طلب واحد، ذاكرة أقل). المعالج فقط دائماً إلا إذا اخترت جهازاً بـ -dev.", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
     s2_title: "٢ · الترجمة الإنجليزية", drop2_title: "اسحب ملف SRT عربي هنا", drop2_sub: "أو اضغط للاختيار · أو استخدم ترجمة من المرحلة ١ أدناه", s3_title: "٣ · الدبلجة بصوتك",
     s3_note: "هذه المرحلة قيد العمل: ستأخذ نصاً إنجليزياً (أو SRT) وعينة من صوتك وتنتج ملفاً صوتياً بصوتك. سنبنيها بعد أن تثبت المرحلتان الأولى والثانية.",
     no_ar: "لا توجد ترجمات عربية بعد: ارفع ملف SRT عربياً أو أنهِ المرحلة ١ أولاً", src_srt: "ملف SRT مرفوع", src_asr: "من المرحلة ١",
@@ -117,7 +117,7 @@ const T = {
     voice_text: "Exactly what is said in the sample (English)", voice_py: "Python of the voice environment (has PyTorch)", voice_model: "Voice model folder", voice_bg: "Original sound kept under the dub (%)", voice_speed: "Most a long line may be sped up",
     voice_missing: "Missing", dub_loading: "Loading the voice model", dub_assembling: "Putting the audio together", dub_wav: "Download audio (WAV)", dub_mp4: "Download dubbed video", dub_none: "No English subtitles yet: finish stage 2 first", dub_slow: "On your board, dubbing can take a long time (several times the length of the speech).",
     translate: "Translate to English", retranslate: "Translate again", download_en: "Download English SRT", desc_label: "A short description of the video (helps the translator)", desc_ph: "e.g. Review of Fedora 44 Workstation on the Orange Pi",
-    en_loading: "Loading the translation model", en_flag: "line(s) need your review (click to see them)", next_bad: "Next line to check", hear_again: "Listen to this line again", translate_again: "Translate this line again", redo_hear: "Listen again", redo_translate: "Translate again", working: "Working… this can take a minute", sug_plain: "no silence filter", sug_hint: "with your vocabulary", sug_again: "new translation", keep_mine: "Keep mine", nothing_new: "Nothing different from your text", all_good: "Nothing left to check", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 and -np 1 (one request, less RAM). CPU only unless you choose a device with -dev.", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
+    en_loading: "Loading the translation model", en_flag: "line(s) need your review (click to see them)", next_bad: "Next line to check", cancel_run: "Cancel this run", cancel_confirm: "Cancel this stage? The program stops now. What is already saved stays (dub sentences already spoken are kept).", cancelled: "Cancelled", voice_settings: "Voice and dub settings", hear_again: "Listen to this line again", translate_again: "Translate this line again", redo_hear: "Listen again", redo_translate: "Translate again", working: "Working… this can take a minute", sug_plain: "no silence filter", sug_hint: "with your vocabulary", sug_again: "new translation", keep_mine: "Keep mine", nothing_new: "Nothing different from your text", all_good: "Nothing left to check", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 and -np 1 (one request, less RAM). CPU only unless you choose a device with -dev.", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
     s2_title: "2 · English subtitles", drop2_title: "Drop an Arabic SRT file here", drop2_sub: "or click to choose · or use a stage 1 result below", s3_title: "3 · Dub in your voice",
     s3_note: "This stage is being worked on: it will take English text (or an SRT) and a sample of your voice and produce audio in your voice. We build it once stages 1 and 2 are proven.",
     no_ar: "No Arabic subtitles yet: upload an Arabic SRT file or finish stage 1 first", src_srt: "Uploaded SRT", src_asr: "From stage 1",
@@ -445,6 +445,13 @@ function stepPill(s) {
   const extra = s.key === "transcribe" && s.status === "running" ? ` ${s.estimated ? "~" : ""}${s.pct ?? 0}%` : "";
   return el("span", { class: "step " + s.status }, el("i", { class: "dot" }), label + extra);
 }
+function cancelBtn(j) {
+  return el("button", { class: "btn danger", onclick: async () => {
+    if (!confirm(tr("cancel_confirm"))) return;
+    try { const upd = await api(`/api/jobs/${j.id}/cancel`, { method: "POST" }); const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd); toast(tr("cancelled")); }
+    catch (e) { toast(e.message); }
+  } }, tr("cancel_run"));
+}
 function jobCard(j) {
   const run = j.status === "running" || j.status === "queued";
   const tstep = j.steps.find((s) => s.key === "transcribe");
@@ -463,6 +470,7 @@ function jobCard(j) {
   if (j.models && j.models.whisper) card.append(el("div", { class: "models" }, `${tr("model_label")}: ${j.models.whisper}`));
   if (j.error) card.append(el("div", { class: "err", dir: "ltr" }, j.error));
   const btns = el("div", { class: "row", style: "margin-top:.8rem" });
+  if (run) btns.append(cancelBtn(j));
   if (j.status === "done") {
     btns.append(el("button", { class: "btn primary", onclick: () => openAudit(j.id) }, tr("open_audit")));
     btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt` }, tr("download")));
@@ -480,18 +488,32 @@ function jobCard(j) {
   card.append(btns);
   return card;
 }
+let jobsSig = "", voiceEl = null, voiceSig = "", voiceOpen = null;
 function renderJobs() {
   const root = $("#jobs"); if (!root) return;
-  const old = new Map([...root.children].map((c) => [c.dataset.id, c]));
   const shown = jobs.filter((j) => (view === "3" ? j.en && j.en.status === "done" : view === "2" ? j.status === "done" : j.source !== "srt"));
-  root.replaceChildren(...shown.map((j) => {
-    const prev = old.get(j.id);
+  // Nothing visible changed (the 8-second safety refresh, a progress event with the same numbers): leave the page alone.
+  const sig = JSON.stringify([view, prefs.lang, shown.map((j) => ({ ...j, now: 0 })), view === "3" ? [plans, voice] : 0]);
+  if (sig === jobsSig && root.children.length) return;
+  jobsSig = sig;
+  const y = window.scrollY, h = root.offsetHeight;
+  root.style.minHeight = h + "px"; // the page keeps its height while the cards are rebuilt, so it cannot jump
+  const old = new Set([...root.children].map((c) => c.dataset.id).filter(Boolean));
+  const cards = shown.map((j) => {
     const card = view === "3" ? jobCard3(j) : view === "2" ? jobCard2(j) : jobCard(j);
-    if (prev) card.style.animation = "none"; // do not replay the entrance on every progress update
+    if (old.has(j.id)) card.style.animation = "none"; // do not replay the entrance on every progress update
     return card;
-  }));
+  });
+  [...root.children].forEach((c) => { if (c !== voiceEl) c.remove(); });
+  if (view === "3") {
+    const vs = JSON.stringify([voice, info && info.settings, prefs.lang]);
+    if (!voiceEl || vs !== voiceSig) { const fresh = voiceBox(); if (voiceEl && voiceEl.parentNode) voiceEl.replaceWith(fresh); voiceEl = fresh; voiceSig = vs; }
+    if (!voiceEl.parentNode) root.prepend(voiceEl);
+  } else if (voiceEl) voiceEl.remove();
+  root.append(...cards);
   if (!shown.length) root.append(el("p", { class: "hint" }, tr(view === "3" ? "dub_none" : view === "2" ? "no_ar" : "none")));
-  if (view === "3") root.prepend(voiceBox());
+  root.style.minHeight = "";
+  if (window.scrollY !== y) window.scrollTo(0, y);
 }
 const descDraft = {};
 const plans = {}; // per job: which spoken pieces are remembered (null while loading)
@@ -530,6 +552,7 @@ function jobCard2(j) {
         delete descDraft[j.id]; const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd);
       } catch (e) { toast(e.message); }
     } }, tr(en.status === "done" ? "retranslate" : "translate")));
+  if (busy) btns.append(cancelBtn(j));
   if (en.status === "done" && en.seconds) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(en.seconds)}`));
   if (en.status === "done") btns.append(el("button", { class: "btn primary", onclick: () => openAudit(j.id, "en") }, tr("review_en")),
     el("a", { class: "btn", href: `/api/jobs/${j.id}/srt?lang=en` }, tr("download_en")),
@@ -558,6 +581,8 @@ function voiceBox() {
     el("p", { class: "hint" }, v.reference ? tr("voice_ok") : tr("voice_none")),
     el("div", { class: "row" }, file, el("button", { class: "btn", onclick: () => file.click() }, tr("voice_upload")),
       v.reference ? el("audio", { controls: true, src: "/api/voice/sample?" + Date.now(), style: "height:2.2rem" }) : null),
+    el("details", { class: "settings-fold", open: voiceOpen ?? !v.ready, ontoggle: (e) => { voiceOpen = e.target.open; } },
+    el("summary", {}, tr("voice_settings")),
     text(tr("voice_text"), "voice_text", "Hello, this is my voice...", false),
     ...((v.python && v.model) ? [] : [text(tr("voice_py"), "tts_python", v.python || "/path/to/venv/bin/python", true),
       text(tr("voice_model"), "tts_model", v.model || "", true)]),
@@ -572,7 +597,7 @@ function voiceBox() {
     el("div", { class: "field" }, el("label", {}, tr("voice_bg")),
       el("input", { type: "number", class: "num", min: "0", max: "100", value: String(s.dub_background ?? 0), onchange: (e) => save("dub_background", Number(e.target.value)) })),
     el("div", { class: "field" }, el("label", {}, tr("voice_speed")),
-      el("input", { type: "number", class: "num", min: "1", max: "1.6", step: "0.05", value: String(s.dub_max_speed ?? 1.3), onchange: (e) => save("dub_max_speed", Number(e.target.value)) })));
+      el("input", { type: "number", class: "num", min: "1", max: "1.6", step: "0.05", value: String(s.dub_max_speed ?? 1.3), onchange: (e) => save("dub_max_speed", Number(e.target.value)) }))));
   if (miss.length && voice) box.append(el("div", { class: "err" }, tr("voice_missing") + ": " + miss.join(" · ")));
   box.append(el("p", { class: "hint" }, tr("dub_slow")));
   return box;
@@ -601,6 +626,7 @@ function jobCard3(j) {
       !done ? tr("dub") : todo ? `${tr("dub_changed")} (${todo})` : tr("dub_rebuild")),
     done ? el("button", { class: "btn", disabled: busy || !ready, onclick: () => { if (confirm(tr("dub_all_confirm"))) go({ mode: "all" })(); } }, tr("dub_all")) : null,
     el("button", { class: "btn", onclick: () => openAudit(j.id, "en") }, tr("review_en")));
+  if (busy) btns.append(cancelBtn(j));
   if (done && d.seconds) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(d.seconds)}`));
   if (done && todo) card.append(el("div", { class: "hint" }, `${todo} ${tr("lines_changed")}`));
   if (d.status === "done") {

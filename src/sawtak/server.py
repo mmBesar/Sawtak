@@ -397,6 +397,13 @@ def make_handler(app: App):
                                      "model": ""})  # fmt: skip
                 app.worker.submit(job_id, "translate")
                 return self._json(app.store.get(job_id), 202)
+            m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/cancel", url.path)
+            if m:
+                job_id = m.group(1)
+                self._job(job_id)
+                if not app.worker.cancel(job_id):
+                    raise SawtakError("nothing is running for this job")
+                return self._json(app.store.get(job_id), 202)
             m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/(relisten|retranslate)", url.path)
             if m:
                 job_id, what = m.groups()

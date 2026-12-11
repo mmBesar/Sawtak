@@ -186,6 +186,11 @@ side, and the **🔊** button on a line speaks it again with the same words (a d
 pronunciation list); then press **Dub now (N)** at the top. **Dub everything again** forgets all and speaks every line.
 A new voice sample, model, precision or temperature changes the voice, so everything is spoken again by itself.
 
+**Cancel a run.** While a stage is running or waiting, its card has a **Cancel this run** button. It stops the program
+at once (Whisper, the translator or the voice) and marks the stage "Cancelled by you". A waiting stage is just skipped.
+Dub sentences that were already spoken stay remembered, so the next dub does not repeat them. The page keeps your
+scroll position while it updates, and the voice and dub settings are in a folded section (open by default only until the voice is ready).
+
 ### Run history and benchmark
 
 Every finished stage adds a line to `runs.jsonl` in the data folder: how long it took for how much audio, the settings
@@ -310,6 +315,7 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-12**: Cancel button on every running or waiting stage. The page no longer jumps while it updates (it keeps your scroll position and does not redraw when nothing changed). Voice and dub settings are folded.
 - **2026-12-11 (later)**: Redo single lines in the editor: 🎧 listen again (Arabic), ↻ translate again (English), results shown under the line to accept. English lines that need a look are now marked, with a **Next line to check** button. New terms: Fedora heard as "في دورة برقم", plus Stratis, glibc, slirp4netns, BoltDB, cgroups, coreutils, uutils, KeePassXC.
 - **2026-12-11**: Dub only what changed: every spoken sentence is remembered; "Dub again" speaks the changed lines, 🔊 speaks a line again with the same words, "Dub everything again" starts clean. Run history (Settings, `sawtak runs`) and `sawtak bench CLIP`. Built-in terms now reach an existing terms file (they were not applied before). New terms: SMB, APT, Immutable Mode, openSUSE, KDE, D-Bus, glibc, Stratis. A test keeps personal data out of the repo.
 - **2026-12-10**: Transcribe again from the saved file (stage 1). One ZIP with Arabic and English subtitles and audio. Subtitles in the browser's own fullscreen. README rewritten.
