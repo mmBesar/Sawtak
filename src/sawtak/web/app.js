@@ -66,7 +66,7 @@ const T = {
     voice_text: "ما يُقال بالضبط في العينة (بالإنجليزية)", voice_py: "بايثون بيئة الصوت (فيها PyTorch)", voice_model: "مجلد نموذج الصوت", voice_bg: "بقاء الصوت الأصلي تحت الدبلجة (%)", voice_speed: "أقصى تسريع لجملة طويلة",
     voice_missing: "ينقص", dub_loading: "تحميل نموذج الصوت", dub_assembling: "تركيب الصوت", dub_wav: "تنزيل الصوت (WAV)", dub_mp4: "تنزيل الفيديو مدبلجاً", dub_none: "لا توجد ترجمة إنجليزية بعد: أنهِ المرحلة 2 أولاً", dub_slow: "على لوحتك قد تأخذ الدبلجة وقتاً طويلاً (عدة أضعاف مدة الكلام).",
     translate: "ترجم إلى الإنجليزية", retranslate: "أعد الترجمة", download_en: "تنزيل SRT إنجليزي", desc_label: "وصف قصير للفيديو (يساعد المترجم)", desc_ph: "مثال: مراجعة نظام فيدورا ٤٤ وركستيشن على Orange Pi",
-    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 و -np 1 (طلب واحد، ذاكرة أقل). المعالج فقط دائماً إلا إذا اخترت جهازاً بـ -dev.", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
+    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك (اضغط لعرضها)", next_bad: "السطر التالي للمراجعة", hear_again: "اسمع هذا السطر من جديد", translate_again: "ترجم هذا السطر من جديد", redo_hear: "اسمع من جديد", redo_translate: "ترجم من جديد", working: "جارٍ العمل… قد يستغرق دقيقة", sug_plain: "بدون فلتر الصمت", sug_hint: "بقاموس الأسماء", sug_again: "ترجمة جديدة", keep_mine: "أبقِ نصي", nothing_new: "لا اقتراح مختلف عن نصك", all_good: "لا شيء آخر للمراجعة", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 و -np 1 (طلب واحد، ذاكرة أقل). المعالج فقط دائماً إلا إذا اخترت جهازاً بـ -dev.", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
     s2_title: "٢ · الترجمة الإنجليزية", drop2_title: "اسحب ملف SRT عربي هنا", drop2_sub: "أو اضغط للاختيار · أو استخدم ترجمة من المرحلة ١ أدناه", s3_title: "٣ · الدبلجة بصوتك",
     s3_note: "هذه المرحلة قيد العمل: ستأخذ نصاً إنجليزياً (أو SRT) وعينة من صوتك وتنتج ملفاً صوتياً بصوتك. سنبنيها بعد أن تثبت المرحلتان الأولى والثانية.",
     no_ar: "لا توجد ترجمات عربية بعد: ارفع ملف SRT عربياً أو أنهِ المرحلة ١ أولاً", src_srt: "ملف SRT مرفوع", src_asr: "من المرحلة ١",
@@ -117,7 +117,7 @@ const T = {
     voice_text: "Exactly what is said in the sample (English)", voice_py: "Python of the voice environment (has PyTorch)", voice_model: "Voice model folder", voice_bg: "Original sound kept under the dub (%)", voice_speed: "Most a long line may be sped up",
     voice_missing: "Missing", dub_loading: "Loading the voice model", dub_assembling: "Putting the audio together", dub_wav: "Download audio (WAV)", dub_mp4: "Download dubbed video", dub_none: "No English subtitles yet: finish stage 2 first", dub_slow: "On your board, dubbing can take a long time (several times the length of the speech).",
     translate: "Translate to English", retranslate: "Translate again", download_en: "Download English SRT", desc_label: "A short description of the video (helps the translator)", desc_ph: "e.g. Review of Fedora 44 Workstation on the Orange Pi",
-    en_loading: "Loading the translation model", en_flag: "line(s) need your review", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 and -np 1 (one request, less RAM). CPU only unless you choose a device with -dev.", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
+    en_loading: "Loading the translation model", en_flag: "line(s) need your review (click to see them)", next_bad: "Next line to check", hear_again: "Listen to this line again", translate_again: "Translate this line again", redo_hear: "Listen again", redo_translate: "Translate again", working: "Working… this can take a minute", sug_plain: "no silence filter", sug_hint: "with your vocabulary", sug_again: "new translation", keep_mine: "Keep mine", nothing_new: "Nothing different from your text", all_good: "Nothing left to check", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 and -np 1 (one request, less RAM). CPU only unless you choose a device with -dev.", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
     s2_title: "2 · English subtitles", drop2_title: "Drop an Arabic SRT file here", drop2_sub: "or click to choose · or use a stage 1 result below", s3_title: "3 · Dub in your voice",
     s3_note: "This stage is being worked on: it will take English text (or an SRT) and a sample of your voice and produce audio in your voice. We build it once stages 1 and 2 are proven.",
     no_ar: "No Arabic subtitles yet: upload an Arabic SRT file or finish stage 1 first", src_srt: "Uploaded SRT", src_asr: "From stage 1",
@@ -521,7 +521,7 @@ function jobCard2(j) {
       el("div", { class: "eta" }, clock(en.started_at, j.now) ? ["⏱ ", clock(en.started_at, j.now), "  ·  "] : null, loading ? tr("en_loading") + "…" : first ? tr("en_working") + "…" : `${en.note}${en.eta ? " · " + tr("eta") + ": " + fmtEta(en.eta) : ""}`));
   }
   if (en.status === "error") card.append(el("div", { class: "err", dir: "ltr" }, en.error));
-  if (en.status === "done" && en.flagged) card.append(el("div", { class: "err" }, `${en.flagged} ${tr("en_flag")}`));
+  if (en.status === "done" && en.flagged) card.append(el("button", { class: "err linklike", onclick: () => openAudit(j.id, "en", true) }, `${en.flagged} ${tr("en_flag")}`));
   if (en.model && en.status === "done") card.append(el("div", { class: "models" }, `${tr("model_label")}: ${en.model}`));
   const btns = el("div", { class: "row", style: "margin-top:.8rem" },
     el("button", { class: "btn" + (en.status === "done" ? "" : " primary"), disabled: busy, onclick: async () => {
@@ -684,11 +684,11 @@ $("#audit-dub").onclick = async () => {
 };
 const video = $("#video");
 
-async function openAudit(id, lang = "ar") {
+async function openAudit(id, lang = "ar", jump = false) {
   try {
     cueLang = lang;
     const [job, data] = await Promise.all([api(`/api/jobs/${id}`), api(`/api/jobs/${id}/cues?lang=${lang}`)]);
-    cur = job; cues = data.cues; dirty = false; activeIdx = -1;
+    cur = job; cues = data.cues; dirty = false; activeIdx = -1; again.clear(); updateAgain();
     $("#audit-title").textContent = job.name; $("#audit-dl").href = `/api/jobs/${id}/srt?lang=${lang}`;
     $("#overlay").dir = lang === "en" ? "ltr" : "rtl"; $("#overlay").classList.toggle("ar", lang !== "en");
     if (job.media) video.src = `/api/jobs/${id}/media`; else { video.removeAttribute("src"); video.load(); toast(tr("no_media")); }
@@ -697,6 +697,8 @@ async function openAudit(id, lang = "ar") {
     renderCues();
     if (voice === null) { try { voice = await api("/api/voice"); } catch (e) { /* no voice info */ } }
     loadDubPlan();
+    updateNext();
+    if (jump) setTimeout(() => nextBad(true), 350);
     const a = $("#audit"); a.classList.add("open"); a.setAttribute("aria-hidden", "false");
   } catch (e) { toast(e.message); }
 }
@@ -801,8 +803,9 @@ function renderCues() {
       `${ch.before} ← ${ch.after}`)));
     const row = el("div", { class: "cue" + (c.bad ? " flag" : ""), "data-i": i },
       el("div", { class: "side" }, el("button", { class: "time", onclick: () => { video.currentTime = c.start + 0.01; video.play(); } }, fmtTime(c.start)),
-        en ? el("button", { class: "speak", hidden: true, title: tr("speak_again"), onclick: (e) => { const p = pieceOf(i + 1); if (!p) return; if (redoMarks.has(p.n)) redoMarks.delete(p.n); else redoMarks.add(p.n); markCues(); } }, "🔊") : null),
-      el("div", {}, ta, chips));
+        en ? el("button", { class: "speak", hidden: true, title: tr("speak_again"), onclick: (e) => { const p = pieceOf(i + 1); if (!p) return; if (redoMarks.has(p.n)) redoMarks.delete(p.n); else redoMarks.add(p.n); markCues(); } }, "🔊") : null,
+        el("button", { class: "again", title: tr(en ? "translate_again" : "hear_again"), onclick: (e) => { if (again.has(i)) again.delete(i); else again.add(i); e.currentTarget.classList.toggle("on", again.has(i)); updateAgain(); } }, en ? "↻" : "🎧")),
+      el("div", {}, ta, chips, el("div", { class: "sugg" })));
     root.append(row); requestAnimationFrame(() => fit(ta));
   });
   markCues();
@@ -820,10 +823,58 @@ video.addEventListener("timeupdate", () => {
   activeIdx = idx; updateOverlay();
   if (idx >= 0 && rows[idx]) { rows[idx].classList.add("now"); if (prefs.follow && !video.paused) rows[idx].scrollIntoView({ block: "center", behavior: "smooth" }); }
 });
+const again = new Set(); // lines marked to be heard (Arabic) or translated (English) again
+function updateAgain() {
+  const b = $("#audit-redo"); b.hidden = !again.size; b.disabled = false;
+  b.textContent = `${tr(cueLang === "en" ? "redo_translate" : "redo_hear")} (${again.size})`;
+}
+$("#audit-redo").onclick = async () => {
+  const b = $("#audit-redo"), idx = [...again].sort((x, y) => x - y);
+  b.disabled = true; b.textContent = tr("working");
+  try {
+    const { results } = await api(`/api/jobs/${cur.id}/${cueLang === "en" ? "retranslate" : "relisten"}`, { method: "POST", body: JSON.stringify({ spans: idx.map((i) => [cues[i].start, cues[i].end]) }) });
+    results.forEach((r, k) => showSuggestions2(idx[k], r.suggestions));
+    again.clear(); [...$("#cues").querySelectorAll(".again.on")].forEach((x) => x.classList.remove("on"));
+  } catch (e) { toast(e.message); }
+  updateAgain();
+};
+function showSuggestions2(i, list) {
+  const row = $("#cues").children[i], box = row && row.querySelector(".sugg"); if (!box) return;
+  box.replaceChildren();
+  const mine = cues[i].text.trim(), fresh = list.filter((s) => s.text && s.text.trim() !== mine);
+  if (!fresh.length) { box.append(el("span", { class: "hint" }, tr("nothing_new"))); return; }
+  fresh.forEach((s) => box.append(el("button", { class: "chip " + (cueLang === "en" ? "" : "ar"), dir: cueLang === "en" ? "ltr" : "rtl", onclick: () => {
+    const ta = row.querySelector("textarea"); ta.value = s.text; cues[i].text = s.text; dirty = true; fit(ta); box.replaceChildren(); if (i === activeIdx) updateOverlay();
+  } }, `${tr("sug_" + s.variant)}: ${s.text}`)));
+  box.append(el("button", { class: "chip", onclick: () => box.replaceChildren() }, tr("keep_mine")));
+}
+function updateNext() {
+  const n = cues.filter((c) => c.bad).length, b = $("#audit-next");
+  b.hidden = !n; b.textContent = `${tr("next_bad")} (${n})`;
+}
+function nextBad(fromTop = false) {
+  const rows = [...$("#cues").children], flagged = rows.map((r, i) => (r.classList.contains("flag") ? i : -1)).filter((i) => i >= 0);
+  if (!flagged.length) { toast(tr("all_good")); return; }
+  const at = fromTop ? -1 : activeIdx, i = flagged.find((x) => x > at) ?? flagged[0];
+  rows[i].scrollIntoView({ block: "center", behavior: "smooth" });
+  const ta = rows[i].querySelector("textarea"); if (ta) ta.focus({ preventScroll: true });
+  activeIdx = i;
+}
+$("#audit-next").onclick = () => nextBad();
+async function refreshBad() {
+  try {
+    const data = await api(`/api/jobs/${cur.id}/cues?lang=${cueLang}`);
+    if (data.cues.length !== cues.length) return;
+    data.cues.forEach((c, i) => { cues[i].bad = c.bad; });
+    [...$("#cues").children].forEach((r, i) => r.classList.toggle("flag", !!cues[i].bad));
+    updateNext();
+  } catch (e) { /* the list stays as it was */ }
+}
 async function saveCues(quiet) {
   try {
     const r = await api(`/api/jobs/${cur.id}/cues?lang=${cueLang}`, { method: "PUT", body: JSON.stringify({ cues: cues.map(({ start, end, text }) => ({ start, end, text })) }) });
     dirty = false;
+    refreshBad();
     if (cueLang === "en") { delete plans[cur.id]; try { dubPlan = await api(`/api/jobs/${cur.id}/dubplan`); markCues(); } catch (e) { /* plan unavailable */ } }
     if (!quiet) { const s = $("#saved"); s.hidden = false; setTimeout(() => (s.hidden = true), 1800); showSuggestions(r.suggestions || []); }
   } catch (e) { toast(tr("failed") + ": " + e.message); }

@@ -34,6 +34,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import (
     __version__,
     dub,
+    lineredo,
     modelscan,
     repair,
     runlog,
@@ -396,6 +397,21 @@ def make_handler(app: App):
                                      "model": ""})  # fmt: skip
                 app.worker.submit(job_id, "translate")
                 return self._json(app.store.get(job_id), 202)
+            m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/(relisten|retranslate)", url.path)
+            if m:
+                job_id, what = m.groups()
+                self._job(job_id)
+                if app.worker.busy():
+                    raise SawtakError("another stage is running; try again when it is done")
+                body = json.loads(self._body() or b"{}")
+                spans = [(float(a), float(b)) for a, b in body.get("spans", [])][:40]
+                if not spans:
+                    raise SawtakError("no lines chosen")
+                if what == "relisten":
+                    found = lineredo.listen_again(app.store, job_id, app.engines_getter(), spans)
+                else:
+                    found = lineredo.translate_again(app.store, job_id, spans, app.search_roots())
+                return self._json({"results": found})
             m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/retranscribe", url.path)
             if m:
                 job_id = m.group(1)
@@ -591,14 +607,14 @@ def make_handler(app: App):
             changes = {}
             if lang == "ar" and (folder / "changes.json").is_file():
                 changes = json.loads((folder / "changes.json").read_text(encoding="utf-8"))
-            bad = (lambda c: translate.looks_bad(c.text, c.text)) if lang == "en" else repair.sparse
+            marked = set(translate.english_flags(folder)) if lang == "en" else set()
             return {
                 "source": "reviewed" if source == reviewed else "auto",
                 "lang": lang,
                 "cues": [
                     {"n": n, "start": c.start, "end": c.end, "text": c.text,
                      "changes": changes.get(str(n), []) if source == auto else [],
-                     "bad": bad(c)}
+                     "bad": (n in marked) if lang == "en" else repair.sparse(c)}
                     for n, c in enumerate(cues, 1)
                 ],
             }  # fmt: skip
@@ -611,6 +627,10 @@ def make_handler(app: App):
             ]
             if lang == "en":  # your English edits win over the automatic translation
                 (folder / "en.reviewed.srt").write_text(srt.format(cues), encoding="utf-8")
+                state = app.store.get(job_id)  # the card's count follows your edits
+                app.store.update(
+                    job_id, en={**state["en"], "flagged": len(translate.english_flags(folder))}
+                )
                 return self._json({"ok": True, "suggestions": []})
             (folder / "ar.reviewed.srt").write_text(srt.format(cues), encoding="utf-8")
             try:  # keep your own export folder in step with your edits

@@ -5,6 +5,8 @@
 # Fedora and friends
 فدورة = فيدورا
 فيدورة = فيدورا
+في دورة برقم = فيدورا
+في دورة رقم = فيدورا
 يوركستيشن = وركستيشن
 كاكبت = كوكبيت
 Cockpit = كوكبيت
@@ -49,3 +51,7 @@ Debus = D-Bus
 جيليبسي = glibc
 ستراتيس = Stratis
 ستراتيز = Stratis
+Key Pass XC = KeePassXC
+System D = systemd
+Q-U-TIL = coreutils
+U-U-TIL = uutils

@@ -436,20 +436,33 @@ class Worker:
         self._translate = translate  # callable(job_id) for stage 2
         self._dub = dub  # callable(job_id) for stage 3
         self._queue: queue.Queue[str] = queue.Queue()
+        self.working = False
         threading.Thread(target=self._loop, daemon=True).start()
 
     def submit(self, job_id: str, kind: str = "transcribe") -> None:
         self._queue.put((job_id, kind))
 
+    def busy(self) -> bool:
+        """True while a stage is running or waiting (the board does one thing at a time)."""
+        return self.working or not self._queue.empty()
+
     def _loop(self) -> None:
         while True:
             job_id, kind = self._queue.get()
+            self.working = True
+            try:
+                self._run_one(job_id, kind)
+            finally:
+                self.working = False
+
+    def _run_one(self, job_id: str, kind: str) -> None:
+        if True:
             if kind == "translate":
                 self._translate(job_id)  # reports its own errors in the job
-                continue
+                return
             if kind == "dub":
                 self._dub(job_id)
-                continue
+                return
             try:
                 run_job(self.store, job_id, self._engines(), preview=True)
             except Exception as exc:  # noqa: BLE001 - e.g. engines not found

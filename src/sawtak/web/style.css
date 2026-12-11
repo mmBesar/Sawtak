@@ -222,3 +222,8 @@ ul.plan { margin:.4rem 0; padding-inline-start:1.2rem; font-size:.85rem; color:v
 .runs summary { cursor:pointer; font-weight:600; }
 .runs .run { display:flex; flex-wrap:wrap; gap:.2rem .8rem; padding:.4rem 0; border-top:1px solid var(--s0); }
 .runs .run .hint { flex-basis:100%; }
+.linklike { background:none; border:0; padding:0; font:inherit; text-align:start; cursor:pointer; text-decoration:underline; }
+.cue .again { font-size:.9rem; background:var(--s0); border:1px solid transparent; border-radius:8px; cursor:pointer; padding:.2rem; line-height:1; }
+.cue .again.on { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 22%,var(--s0)); }
+.cue .sugg { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.3rem; }
+.cue .sugg .chip { text-align:start; max-width:100%; white-space:normal; }

@@ -151,13 +151,20 @@ Open the page. There are three stages, in the tabs at the top.
 4. **Transcribe again** (on the card) runs stage 1 again from the saved file, so you do not need the original. Your Arabic
    edits are kept as `ar.reviewed.backup.srt`; the English and the dub are left as they are.
 
+**Redo just one line.** Click **🎧** on a line (or on several), then press **Listen again (N)** at the top. Sawtak cuts
+that stretch from the saved original and runs Whisper on it again two ways (without the silence filter, and with your
+vocabulary as a hint). The results show under the line: click one to use it, or **Keep mine**. Nothing changes until you click.
+The 🎧 needs the original file (it is not there if the job was made from an SRT). It waits while another stage is running.
+
 When you save, Sawtak offers the word swaps you made as dictionary rules. Take the ones you want: they apply to every video from then on.
 
 ### Stage 2: English subtitles
 
 Press **Translate to English**. Add one line about the video if you like: it helps the translator.
 Then press **Review and edit the English**: the same editor, left to right. Lines the model could not
-translate cleanly are red. Your edits are saved as `en.reviewed.srt`, and the dub uses them first.
+translate cleanly, or that repeat the line before, are red; the **Next line to check** button jumps to the next one and the
+card's "N line(s) need your review" opens the editor on the first. Press **↻** on a line, then **Translate again (N)**:
+the Arabic under it is translated again with its neighbours as context, and you pick the result or keep yours. Your edits are saved as `en.reviewed.srt`, and the dub uses them first.
 **Translate again** replaces the translation; your old English edits are kept as `en.reviewed.backup.srt`.
 
 How the quality is built: your glossary, the video description, a few lines of context before and after each batch,
@@ -303,6 +310,7 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-11 (later)**: Redo single lines in the editor: 🎧 listen again (Arabic), ↻ translate again (English), results shown under the line to accept. English lines that need a look are now marked, with a **Next line to check** button. New terms: Fedora heard as "في دورة برقم", plus Stratis, glibc, slirp4netns, BoltDB, cgroups, coreutils, uutils, KeePassXC.
 - **2026-12-11**: Dub only what changed: every spoken sentence is remembered; "Dub again" speaks the changed lines, 🔊 speaks a line again with the same words, "Dub everything again" starts clean. Run history (Settings, `sawtak runs`) and `sawtak bench CLIP`. Built-in terms now reach an existing terms file (they were not applied before). New terms: SMB, APT, Immutable Mode, openSUSE, KDE, D-Bus, glibc, Stratis. A test keeps personal data out of the repo.
 - **2026-12-10**: Transcribe again from the saved file (stage 1). One ZIP with Arabic and English subtitles and audio. Subtitles in the browser's own fullscreen. README rewritten.
 - **2026-12-09**: Check for missing speech (Whisper is asked again where a long subtitle has very few words). Translation prompt: digits for numbers, never swap one product for another. More built-in terms and glossary names. Prefer the 8-bit Whisper file (2.8× faster encode, same text). Channel vocabulary for Whisper. Saved dictionary rules are no longer offered twice or duplicated.

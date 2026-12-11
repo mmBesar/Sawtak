@@ -65,3 +65,6 @@
 ووركستيشن = Workstation
 ستراتيس = Stratis
 جيليبسي = glibc
+سليرب فور نت انس = slirp4netns
+بولت دي بي = BoltDB
+سي جروبس = cgroups

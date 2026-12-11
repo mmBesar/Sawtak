@@ -436,6 +436,38 @@ def translate_cues(
     return out, flagged
 
 
+def with_model(
+    store: JobStore,
+    job_id: str,
+    settings: settings_mod.Settings,
+    roots: list[Path],
+    work: Callable[[Callable[[str], str]], None],
+    log: Path,
+) -> None:
+    """Start the translation model (or use your own server), call work(chat), shut it down."""
+    if settings.llm_url:
+        work(LlmClient(settings.llm_url).chat)
+        return
+    chosen = settings.llm_bin or os.environ.get("SAWTAK_LLAMA_SERVER", "")
+    binary = Path(chosen) if chosen else find_llama_server(roots)
+    if chosen and not binary.is_file():
+        raise SawtakError(f"llama-server not found at {chosen}")
+    model = choose_llm(settings, roots)
+    store.log(job_id, f"translating a few lines again with {model.name}")
+    with LlamaServer(binary, model, settings.threads, log, extra=settings.llm_args.split()) as srv:
+        client = LlmClient(srv.url)
+
+        def guarded(prompt: str) -> str:
+            try:
+                return client.chat(prompt)
+            except SawtakError as exc:
+                if why := srv.crashed():
+                    raise SawtakError(why) from exc
+                raise
+
+        work(guarded)
+
+
 def mem_available_mb() -> int:
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
@@ -543,13 +575,13 @@ def run_translate(
                 work(client, model.name)
         store.log(job_id, f"done in {time.time() - started:.0f}s")
         store.update(job_id, en={**store.get(job_id)["en"], "status": "done", "pct": 100,
-                                 "note": "", "eta": 0, "flagged": len(flagged_of(folder)),
+                                 "note": "", "eta": 0, "flagged": len(english_flags(folder)),
                                  "seconds": round(time.time() - started)})  # fmt: skip
         state = store.get(job_id)
         runlog.record(
             home, "translate", job_id, time.time() - started, cues[-1].end if cues else 0,
             settings, {"llm": state["en"].get("model", "")},
-            {"subtitles": len(cues), "flagged": len(flagged_of(folder))},
+            {"subtitles": len(cues), "flagged": len(english_flags(folder))},
             bench=bool(state.get("bench")),
         )  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - shown on the card, never kills the worker
@@ -557,6 +589,47 @@ def run_translate(
         store.update(
             job_id, en={**store.get(job_id).get("en", {}), "status": "error", "error": str(exc)}
         )
+
+
+def _repeats(recent: list[str], text: str) -> bool:
+    """The line says again what one of the last lines said: it starts with the words the line
+    before ended with, or begins exactly like one of the last three lines (4 words or more)."""
+    words = re.findall(r"[a-z0-9']+", text.lower())
+    seen = [re.findall(r"[a-z0-9']+", t.lower()) for t in recent[-3:]]
+    if seen and any(
+        seen[-1][-k:] == words[:k] for k in range(min(len(seen[-1]), len(words), 8), 2, -1)
+    ):
+        return True
+    return len(words) >= 4 and any(old[:4] == words[:4] for old in seen)
+
+
+def english_flags(folder: Path) -> list[int]:
+    """Numbers of the English lines that need a look, as the editor shows them.
+
+    A line counts when it cannot be right on its own (empty, still Arabic, stuck repeating,
+    saying again what the line before said) or when the translation step flagged the Arabic
+    line it belongs to, as long as you have not edited it since."""
+
+    def read(name: str) -> list[srt.Cue]:
+        path = folder / name
+        return srt.parse(path.read_text(encoding="utf-8")) if path.is_file() else []
+
+    arabic = read("ar.reviewed.srt") or read("ar.auto.srt")
+    auto, reviewed = read("en.auto.srt"), read("en.reviewed.srt")
+    shown = reviewed or auto
+    untouched = {(round(c.start, 2), round(c.end, 2), c.text) for c in auto} if reviewed else None
+    spans = [(arabic[n - 1].start, arabic[n - 1].end) for n in flagged_of(folder)
+             if 0 < n <= len(arabic)]  # fmt: skip
+    out, recent = [], []
+    for n, c in enumerate(shown, 1):
+        mid = (c.start + c.end) / 2
+        bad = looks_bad(c.text, c.text) or _repeats(recent, c.text)
+        if not bad and any(a <= mid <= b for a, b in spans):
+            bad = untouched is None or (round(c.start, 2), round(c.end, 2), c.text) in untouched
+        if bad:
+            out.append(n)
+        recent.append(c.text)
+    return out
 
 
 def flagged_of(folder: Path) -> list[int]:
