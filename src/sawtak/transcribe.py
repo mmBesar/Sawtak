@@ -337,7 +337,7 @@ def run_job(
 
 def _listen_again(store: JobStore, job_id: str, engines: Engines, wav: Path, folder: Path):
     """A function that runs Whisper on one stretch of the audio (for the missing-speech check)."""
-    flags = {"plain": [], "steady": ["-mc", "0", "-bs", "1"]}
+    flags = {"steady": ["-mc", "0", "-bs", "1"]}  # any other name: the engine already differs
 
     def retry(start: float, end: float, variant: str) -> list[srt.Cue]:
         clip, prefix = folder / "repair.wav", folder / "repair"
@@ -351,7 +351,7 @@ def _listen_again(store: JobStore, job_id: str, engines: Engines, wav: Path, fol
             )  # fmt: skip
             if cut.returncode != 0 or not clip.is_file():
                 return []
-            cmd = whisper_command(engines, clip, prefix) + flags[variant]
+            cmd = whisper_command(engines, clip, prefix) + flags.get(variant, [])
             store.log(job_id, f"listening again at {start:.0f}-{end:.0f} s ({variant})")
             subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=600)
             if not out.is_file():

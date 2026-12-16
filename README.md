@@ -321,6 +321,7 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-16**: Fixed 🎧 Listen again failing with "bad request: 'hint'" (one of the two ways it listens had no entry in the list of options). A test now runs the whole chain with only the whisper program faked.
 - **2026-12-12 (timing)**: Subtitles are timed from Whisper's per-word times (DTW) with the silence filter off. Found on a real video: with the filter on, every word after a jingle was about 4 s early (whisper.cpp reports word times of the audio with the silence cut out), and a sentence began where the one before it ended. New setting *Subtitle timing* (words / classic).
 - **2026-12-12**: Cancel button on every running or waiting stage. The page no longer jumps while it updates (it keeps your scroll position and does not redraw when nothing changed). Voice and dub settings are folded.
 - **2026-12-11 (later)**: Redo single lines in the editor: 🎧 listen again (Arabic), ↻ translate again (English), results shown under the line to accept. English lines that need a look are now marked, with a **Next line to check** button. New terms: Fedora heard as "في دورة برقم", plus Stratis, glibc, slirp4netns, BoltDB, cgroups, coreutils, uutils, KeePassXC.
