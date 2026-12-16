@@ -12,6 +12,7 @@ network only (or put a reverse proxy with login in front of it).
     GET  /api/jobs/<id>/media     the original file (supports seeking)
     GET  /api/jobs/<id>/cues      subtitles + automatic changes   PUT = save your edits
     GET  /api/jobs/<id>/srt       download the subtitles
+    GET  /api/jobs/<id>/levels    loudness of the original (for missing-speech marks)
     GET  /api/terms               the dictionary text             PUT = replace it
     POST /api/terms/add           {"before": ..., "after": ...}   add one rule
 """
@@ -35,6 +36,7 @@ from . import (
     __version__,
     dub,
     lineredo,
+    loudness,
     modelscan,
     repair,
     runlog,
@@ -44,6 +46,7 @@ from . import (
     transcribe,
     translate,
     vocab,
+    wordtime,
 )
 from . import settings as settings_mod
 from .errors import SawtakError
@@ -341,6 +344,12 @@ def make_handler(app: App):
                     while chunk := fh.read(CHUNK):
                         self.wfile.write(chunk)
                 return None
+            if what == "levels":  # how loud the original is, for "possible missing speech" marks
+                folder = app.store.dir(job_id)
+                media = folder / (state.get("media") or "")
+                if not state.get("media") or not media.is_file():
+                    raise SawtakError("the original file is not in this job any more")
+                return self._json(loudness.for_job(folder, media))
             if what == "srt":
                 lang = parse_qs(urlparse(self.path).query).get("lang", ["ar"])[0]
                 return self._download_srt(job_id, state, "en" if lang == "en" else "ar")
@@ -397,6 +406,9 @@ def make_handler(app: App):
                                      "model": ""})  # fmt: skip
                 app.worker.submit(job_id, "translate")
                 return self._json(app.store.get(job_id), 202)
+            m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/importsrt", url.path)
+            if m:
+                return self._import_srt(m.group(1), parse_qs(url.query).get("lang", ["ar"])[0])
             m = re.fullmatch(r"/api/jobs/([0-9a-f]{12})/cancel", url.path)
             if m:
                 job_id = m.group(1)
@@ -426,7 +438,7 @@ def make_handler(app: App):
                 if state["status"] in ("running", "queued"):
                     raise SawtakError("already running")
                 folder = app.store.dir(job_id)
-                if state.get("source") == "srt" or not (
+                if str(state.get("source", "")).startswith("srt") or not (
                     state.get("media") and (folder / state["media"]).is_file()
                 ):
                     raise SawtakError(
@@ -524,16 +536,24 @@ def make_handler(app: App):
                 app.store.delete(state["id"])
                 raise
             if ext == ".srt":  # Arabic subtitles you bring: skip stage 1, go straight to stage 2
-                text = target.read_text(encoding="utf-8-sig", errors="replace")
+                raw = target.read_bytes()
                 target.unlink()
-                if not srt.parse(text):
+                try:
+                    brought = srt.clean_import(srt.decode(raw))
+                except ValueError:
                     app.store.delete(state["id"])
-                    raise SawtakError("this does not look like an SRT file")
-                (folder / "ar.reviewed.srt").write_text(
-                    srt.format(srt.parse(text)), encoding="utf-8"
-                )
+                    raise SawtakError("this does not look like an SRT file") from None
                 done = [{**st, "status": "done"} for st in state["steps"]]
-                app.store.update(state["id"], status="done", steps=done, source="srt")
+                if srt.is_arabic(brought):  # Arabic you bring: skip stage 1, go to stage 2
+                    (folder / "ar.reviewed.srt").write_text(srt.format(brought), encoding="utf-8")
+                    app.store.update(state["id"], status="done", steps=done, source="srt")
+                else:  # English you bring: skip stages 1 and 2, go to stage 3 (the dub)
+                    (folder / "en.reviewed.srt").write_text(srt.format(brought), encoding="utf-8")
+                    app.store.update(
+                        state["id"], status="done", steps=done, source="srt-en",
+                        en={"status": "done", "pct": 100, "note": "", "error": "",
+                            "model": "imported", "flagged": 0},
+                    )  # fmt: skip
                 return self._json(app.store.get(state["id"]), 201)
             app.store.update(state["id"], media=target.name)
             app.worker.submit(state["id"])
@@ -615,13 +635,15 @@ def make_handler(app: App):
             if lang == "ar" and (folder / "changes.json").is_file():
                 changes = json.loads((folder / "changes.json").read_text(encoding="utf-8"))
             marked = set(translate.english_flags(folder)) if lang == "en" else set()
+            weak = wordtime.weak_lines(folder, cues) if lang == "ar" else {}
             return {
                 "source": "reviewed" if source == reviewed else "auto",
                 "lang": lang,
                 "cues": [
                     {"n": n, "start": c.start, "end": c.end, "text": c.text,
                      "changes": changes.get(str(n), []) if source == auto else [],
-                     "bad": (n in marked) if lang == "en" else repair.sparse(c)}
+                     "bad": (n in marked) if lang == "en" else (repair.sparse(c) or n in weak),
+                     "conf": weak.get(n)}
                     for n, c in enumerate(cues, 1)
                 ],
             }  # fmt: skip
@@ -629,9 +651,12 @@ def make_handler(app: App):
         def _save_cues(self, job_id: str, data: dict, lang: str = "ar") -> None:
             folder = app.store.dir(job_id)
             cues = [
-                srt.Cue(float(c["start"]), float(c["end"]), str(c["text"]).strip())
+                srt.Cue(max(float(c["start"]), 0.0), float(c["end"]), str(c["text"]).strip())
                 for c in data["cues"]
+                if str(c["text"]).strip()
             ]
+            cues = [srt.Cue(c.start, max(c.end, c.start + 0.1), c.text) for c in cues]
+            cues.sort(key=lambda c: c.start)  # a re-timed line moves to its place in time
             if lang == "en":  # your English edits win over the automatic translation
                 (folder / "en.reviewed.srt").write_text(srt.format(cues), encoding="utf-8")
                 state = app.store.get(job_id)  # the card's count follows your edits
@@ -719,6 +744,35 @@ def make_handler(app: App):
                         break
                     self.wfile.write(data)
                     left -= len(data)
+
+        def _import_srt(self, job_id: str, lang: str) -> None:
+            """Take back an SRT made in another editor (new times, lines, fixes) for one language.
+            What was there is kept as <lang>.reviewed.backup.srt."""
+            lang = "en" if lang == "en" else "ar"
+            state = self._job(job_id)
+            try:
+                cues = srt.clean_import(srt.decode(self._body()))
+            except ValueError as exc:
+                raise SawtakError(f"cannot read this file: {exc}") from None
+            folder = app.store.dir(job_id)
+            current = folder / f"{lang}.reviewed.srt"
+            if current.is_file():
+                current.replace(folder / f"{lang}.reviewed.backup.srt")
+            current.write_text(srt.format(cues), encoding="utf-8")
+            if lang == "en":  # English that you bring counts as a finished translation
+                en = state.get("en") or {}
+                app.store.update(
+                    job_id,
+                    en={**en, "status": "done", "pct": 100, "error": "", "note": "",
+                        "model": en.get("model") or "imported",
+                        "flagged": len(translate.english_flags(folder))},
+                )  # fmt: skip
+            else:
+                try:
+                    storage.export_srt(app.store, job_id, settings_mod.load(app.home).export_dir)
+                except OSError:
+                    pass
+            self._json({"ok": True, "lines": len(cues)})
 
         def _download_srt(self, job_id: str, state: dict, lang: str = "ar") -> None:
             folder = app.store.dir(job_id)

@@ -69,6 +69,21 @@
           <div class="stylebox" id="stylebox" aria-hidden="true"></div>
         </div>
         <p id="preview-note" class="hint note" hidden></p>
+        <div class="tbar" id="tbar">
+          <button class="btn" id="t-add" data-t="t_add"></button>
+          <button class="btn" id="t-undo" data-t="t_undo" disabled></button>
+          <button class="btn" id="t-import" data-t="t_import"></button>
+          <input type="file" id="t-file" accept=".srt,text/plain,application/x-subrip" hidden>
+          <details class="shift">
+            <summary data-t="t_shift"></summary>
+            <div class="row">
+              <input id="t-shift-sec" type="number" step="0.1" value="0.5" class="num" aria-label="seconds">
+              <select id="t-shift-scope"></select>
+              <button class="btn" id="t-shift-go" data-t="t_apply"></button>
+            </div>
+            <p class="hint" data-t="t_shift_hint"></p>
+          </details>
+        </div>
         <div id="suggest" class="suggest" hidden></div>
         <p class="hint" data-t="audit_hint"></p>
       </div>

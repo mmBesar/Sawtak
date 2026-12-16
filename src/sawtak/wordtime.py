@@ -13,8 +13,10 @@ import re
 import subprocess
 from pathlib import Path
 
+from . import srt
 from .srt import Cue
 
+LOW_CONFIDENCE = 0.5  # a sentence whose words Whisper was this unsure of, on average, is marked
 LEAD = 0.1  # a subtitle appears this much before the first word, so the eye is ready
 MAX_WORD = 0.6  # the last word of a sentence is not held longer than this
 MIN_WORD = 0.15
@@ -90,3 +92,43 @@ def cues_from_json(path: Path) -> list[Cue]:
             start = max(start, cues[-1].end) if cues[-1].end < end - 0.1 else start
         cues.append(Cue(round(start, 3), round(max(end, start + 0.1), 3), text))
     return cues
+
+
+def confidences(path: Path) -> list[list[float]]:
+    """[start, end, mean probability of the words] for each sentence of Whisper's JSON."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out = []
+    for seg in data.get("transcription", []):
+        probs = [
+            float(t["p"])
+            for t in seg.get("tokens", [])
+            if not str(t.get("text", "")).startswith("[_") and "p" in t
+        ]
+        if probs and str(seg.get("text", "")).strip():
+            out.append([
+                seg["offsets"]["from"] / 1000, seg["offsets"]["to"] / 1000,
+                round(sum(probs) / len(probs), 3),
+            ])  # fmt: skip
+    return out
+
+
+def weak_lines(folder: Path, cues: list[Cue]) -> dict[int, float]:
+    """{subtitle number: confidence} for lines Whisper was unsure of and you have not touched.
+    A line you edited (its text differs from the automatic one) is not marked any more."""
+    try:
+        sentences = json.loads((folder / "ar.conf.json").read_text(encoding="utf-8"))
+        auto = {
+            (round(c.start, 1), c.text)
+            for c in srt.parse((folder / "ar.auto.srt").read_text(encoding="utf-8"))
+        }
+    except (OSError, ValueError):
+        return {}
+    weak = {}
+    for n, cue in enumerate(cues, 1):
+        if (round(cue.start, 1), cue.text) not in auto:
+            continue
+        mid = (cue.start + cue.end) / 2
+        found = [p for a, b, p in sentences if a - 0.05 <= mid <= b + 0.05]
+        if found and min(found) < LOW_CONFIDENCE:
+            weak[n] = min(found)
+    return weak

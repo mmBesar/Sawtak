@@ -66,7 +66,7 @@ const T = {
     voice_text: "ما يُقال بالضبط في العينة (بالإنجليزية)", voice_py: "بايثون بيئة الصوت (فيها PyTorch)", voice_model: "مجلد نموذج الصوت", voice_bg: "بقاء الصوت الأصلي تحت الدبلجة (%)", voice_speed: "أقصى تسريع لجملة طويلة",
     voice_missing: "ينقص", dub_loading: "تحميل نموذج الصوت", dub_assembling: "تركيب الصوت", dub_wav: "تنزيل الصوت (WAV)", dub_mp4: "تنزيل الفيديو مدبلجاً", dub_none: "لا توجد ترجمة إنجليزية بعد: أنهِ المرحلة 2 أولاً", dub_slow: "على لوحتك قد تأخذ الدبلجة وقتاً طويلاً (عدة أضعاف مدة الكلام).",
     translate: "ترجم إلى الإنجليزية", retranslate: "أعد الترجمة", download_en: "تنزيل SRT إنجليزي", desc_label: "وصف قصير للفيديو (يساعد المترجم)", desc_ph: "مثال: مراجعة نظام فيدورا ٤٤ وركستيشن على Orange Pi",
-    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك (اضغط لعرضها)", next_bad: "السطر التالي للمراجعة", timing: "توقيت الترجمة", timing_words: "من الكلمات (دقيق)", timing_classic: "الطريقة القديمة (أسرع قليلاً)", timing_hint: "الدقيق يضع كل سطر عند أول كلمة منطوقة، فلا تظهر الكلمات فوق المقدمة الموسيقية.", cancel_run: "إلغاء التشغيل", cancel_confirm: "إلغاء هذه المرحلة؟ يتوقف البرنامج الآن، وما تم حفظه يبقى (جمل الدبلجة المنطوقة تبقى محفوظة).", cancelled: "تم الإلغاء", voice_settings: "إعدادات الصوت والدبلجة", hear_again: "اسمع هذا السطر من جديد", translate_again: "ترجم هذا السطر من جديد", redo_hear: "اسمع من جديد", redo_translate: "ترجم من جديد", working: "جارٍ العمل… قد يستغرق دقيقة", sug_plain: "بدون فلتر الصمت", sug_hint: "بقاموس الأسماء", sug_again: "ترجمة جديدة", keep_mine: "أبقِ نصي", nothing_new: "لا اقتراح مختلف عن نصك", all_good: "لا شيء آخر للمراجعة", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 و -np 1 (طلب واحد، ذاكرة أقل). المعالج فقط دائماً إلا إذا اخترت جهازاً بـ -dev.", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
+    en_loading: "جارٍ تحميل نموذج الترجمة", en_flag: "سطر يحتاج مراجعتك (اضغط لعرضها)", next_bad: "السطر التالي للمراجعة", srt_to2: "ملف عربي: انتقلنا إلى المرحلة ٢ للترجمة.", srt_to3: "ملف إنجليزي: انتقلنا إلى المرحلة ٣ للدبلجة.", drop3_title: "عندك ترجمة إنجليزية جاهزة؟ اسحب ملف SRT هنا", drop3_sub: "تُنطق بصوتك مباشرة، بدون فيديو · الصوت الإنجليزي فقط (النموذج الحالي لا ينطق العربية)", gap_title: "كلام ربما لم يُكتب", gap_listen: "اسمع من جديد", gap_add: "أضف سطراً هنا", gap_none: "لم يُسمع شيء هنا (ربما موسيقى)", gap_play: "شغّل هذا الجزء", t_add: "＋ سطر عند المؤشر", t_undo: "↶ تراجع", t_import: "⬆ استيراد SRT", t_shift: "إزاحة التوقيت…", t_apply: "طبّق", t_shift_hint: "ثواني (سالب = أبكر). يمكن إزاحة كل الأسطر أو من السطر الحالي إلى النهاية.", t_all: "كل الأسطر", t_from: "من السطر الحالي إلى النهاية", tl_start: "بداية", tl_end: "نهاية", tl_now_start: "ابدأ عند المؤشر", tl_now_end: "انتهِ عند المؤشر", tl_add: "سطر جديد بعد هذا", tl_split: "قسّم عند المؤشر في النص (أو عند وقت التشغيل)", tl_merge: "ادمج مع التالي", tl_up: "بدّل النص مع السطر الأعلى", tl_down: "بدّل النص مع السطر الأسفل", tl_del: "احذف السطر", t_nothing: "لا شيء للتراجع عنه", t_split_bad: "ضع المؤشر داخل النص حيث تريد القسمة", t_import_confirm: "استبدال الأسطر الحالية بملف SRT هذا؟ تبقى نسخة احتياطية مما كان موجوداً.", t_imported: "تم الاستيراد", t_shift_bad: "اكتب عدداً من الثواني", timing: "توقيت الترجمة", timing_words: "من الكلمات (دقيق)", timing_classic: "الطريقة القديمة (أسرع قليلاً)", timing_hint: "الدقيق يضع كل سطر عند أول كلمة منطوقة، فلا تظهر الكلمات فوق المقدمة الموسيقية.", cancel_run: "إلغاء التشغيل", cancel_confirm: "إلغاء هذه المرحلة؟ يتوقف البرنامج الآن، وما تم حفظه يبقى (جمل الدبلجة المنطوقة تبقى محفوظة).", cancelled: "تم الإلغاء", voice_settings: "إعدادات الصوت والدبلجة", hear_again: "اسمع هذا السطر من جديد", translate_again: "ترجم هذا السطر من جديد", redo_hear: "اسمع من جديد", redo_translate: "ترجم من جديد", working: "جارٍ العمل… قد يستغرق دقيقة", sug_plain: "بدون فلتر الصمت", sug_hint: "بقاموس الأسماء", sug_again: "ترجمة جديدة", keep_mine: "أبقِ نصي", nothing_new: "لا اقتراح مختلف عن نصك", all_good: "لا شيء آخر للمراجعة", llm_args: "خيارات إضافية لـ llama-server", llm_args_hint: "الافتراضي: -ngl 0 و -np 1 (طلب واحد، ذاكرة أقل). المعالج فقط دائماً إلا إذا اخترت جهازاً بـ -dev.", llm_bin: "مسار llama-server (اختياري)", llm_url: "عنوان خادم نموذج جاهز (اختياري)", llm_url_hint: "اتركه فارغاً ليشغّل Sawtak خادم llama.cpp بنفسه بالنموذج المختار ويوقفه بعد الترجمة.",
     s2_title: "٢ · الترجمة الإنجليزية", drop2_title: "اسحب ملف SRT عربي هنا", drop2_sub: "أو اضغط للاختيار · أو استخدم ترجمة من المرحلة ١ أدناه", s3_title: "٣ · الدبلجة بصوتك",
     s3_note: "هذه المرحلة قيد العمل: ستأخذ نصاً إنجليزياً (أو SRT) وعينة من صوتك وتنتج ملفاً صوتياً بصوتك. سنبنيها بعد أن تثبت المرحلتان الأولى والثانية.",
     no_ar: "لا توجد ترجمات عربية بعد: ارفع ملف SRT عربياً أو أنهِ المرحلة ١ أولاً", src_srt: "ملف SRT مرفوع", src_asr: "من المرحلة ١",
@@ -117,7 +117,7 @@ const T = {
     voice_text: "Exactly what is said in the sample (English)", voice_py: "Python of the voice environment (has PyTorch)", voice_model: "Voice model folder", voice_bg: "Original sound kept under the dub (%)", voice_speed: "Most a long line may be sped up",
     voice_missing: "Missing", dub_loading: "Loading the voice model", dub_assembling: "Putting the audio together", dub_wav: "Download audio (WAV)", dub_mp4: "Download dubbed video", dub_none: "No English subtitles yet: finish stage 2 first", dub_slow: "On your board, dubbing can take a long time (several times the length of the speech).",
     translate: "Translate to English", retranslate: "Translate again", download_en: "Download English SRT", desc_label: "A short description of the video (helps the translator)", desc_ph: "e.g. Review of Fedora 44 Workstation on the Orange Pi",
-    en_loading: "Loading the translation model", en_flag: "line(s) need your review (click to see them)", next_bad: "Next line to check", timing: "Subtitle timing", timing_words: "From the words (exact)", timing_classic: "Classic (a little faster)", timing_hint: "Exact puts each line at its first spoken word, so words never appear over a jingle or a pause.", cancel_run: "Cancel this run", cancel_confirm: "Cancel this stage? The program stops now. What is already saved stays (dub sentences already spoken are kept).", cancelled: "Cancelled", voice_settings: "Voice and dub settings", hear_again: "Listen to this line again", translate_again: "Translate this line again", redo_hear: "Listen again", redo_translate: "Translate again", working: "Working… this can take a minute", sug_plain: "no silence filter", sug_hint: "with your vocabulary", sug_again: "new translation", keep_mine: "Keep mine", nothing_new: "Nothing different from your text", all_good: "Nothing left to check", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 and -np 1 (one request, less RAM). CPU only unless you choose a device with -dev.", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
+    en_loading: "Loading the translation model", en_flag: "line(s) need your review (click to see them)", next_bad: "Next line to check", srt_to2: "Arabic file: moved to stage 2 so you can translate it.", srt_to3: "English file: moved to stage 3 so you can dub it.", drop3_title: "Have English subtitles? Drop the SRT here", drop3_sub: "They are spoken in your voice, no video needed · English only (the current voice model does not speak Arabic)", gap_title: "Possible missing speech", gap_listen: "Listen again", gap_add: "Add a line here", gap_none: "Nothing heard here (maybe music)", gap_play: "Play this part", t_add: "＋ Line at playhead", t_undo: "↶ Undo", t_import: "⬆ Import SRT", t_shift: "Shift times…", t_apply: "Apply", t_shift_hint: "Seconds (negative = earlier). Shift every line, or from the current line to the end.", t_all: "All lines", t_from: "From the current line down", tl_start: "Start", tl_end: "End", tl_now_start: "Start at playhead", tl_now_end: "End at playhead", tl_add: "New line after this one", tl_split: "Split at the cursor in the text (or at the playing time)", tl_merge: "Merge with the next line", tl_up: "Swap text with the line above", tl_down: "Swap text with the line below", tl_del: "Delete this line", t_nothing: "Nothing to undo", t_split_bad: "Put the cursor in the text where you want to split", t_import_confirm: "Replace the current lines with this SRT file? What is there now is kept as a backup.", t_imported: "Imported", t_shift_bad: "Type a number of seconds", timing: "Subtitle timing", timing_words: "From the words (exact)", timing_classic: "Classic (a little faster)", timing_hint: "Exact puts each line at its first spoken word, so words never appear over a jingle or a pause.", cancel_run: "Cancel this run", cancel_confirm: "Cancel this stage? The program stops now. What is already saved stays (dub sentences already spoken are kept).", cancelled: "Cancelled", voice_settings: "Voice and dub settings", hear_again: "Listen to this line again", translate_again: "Translate this line again", redo_hear: "Listen again", redo_translate: "Translate again", working: "Working… this can take a minute", sug_plain: "no silence filter", sug_hint: "with your vocabulary", sug_again: "new translation", keep_mine: "Keep mine", nothing_new: "Nothing different from your text", all_good: "Nothing left to check", llm_args: "Extra llama-server options", llm_args_hint: "Default: -ngl 0 and -np 1 (one request, less RAM). CPU only unless you choose a device with -dev.", llm_bin: "Path of llama-server (optional)", llm_url: "Address of a running model server (optional)", llm_url_hint: "Leave empty and Sawtak starts llama.cpp itself with the chosen model, then stops it after translating.",
     s2_title: "2 · English subtitles", drop2_title: "Drop an Arabic SRT file here", drop2_sub: "or click to choose · or use a stage 1 result below", s3_title: "3 · Dub in your voice",
     s3_note: "This stage is being worked on: it will take English text (or an SRT) and a sample of your voice and produce audio in your voice. We build it once stages 1 and 2 are proven.",
     no_ar: "No Arabic subtitles yet: upload an Arabic SRT file or finish stage 1 first", src_srt: "Uploaded SRT", src_asr: "From stage 1",
@@ -175,6 +175,7 @@ function applyLang() {
   document.querySelectorAll("[data-t]").forEach((n) => (n.textContent = tr(n.dataset.t)));
   document.title = prefs.lang === "ar" ? "صوتك · Sawtak" : "Sawtak · صوتك";
   renderStages(); renderEngine(); renderStagePanel(); renderSettings(); if (storageInfo) renderFiles();
+  if (typeof fillShiftScope === "function") fillShiftScope();
 }
 
 // ---------------------------------------------------------------- drawers and sheets (all animated)
@@ -416,12 +417,12 @@ function setView(v) {
 }
 function renderStagePanel() {
   $("#stage-title").textContent = tr("s" + view + "_title");
-  $("#drop-title").textContent = tr(view === "2" ? "drop2_title" : "drop_title");
+  $("#drop-title").textContent = tr(view === "2" ? "drop2_title" : view === "3" ? "drop3_title" : "drop_title");
   if (view === "3") $("#stage-title").textContent = tr("dub_title");
-  $("#drop-sub").textContent = tr(view === "2" ? "drop2_sub" : "drop_sub");
-  $("#file").accept = view === "2" ? ".srt" : "audio/*,video/*,.mkv,.m4a,.wav,.mp3,.mp4,.webm,.ogg,.flac,.srt";
+  $("#drop-sub").textContent = tr(view === "2" ? "drop2_sub" : view === "3" ? "drop3_sub" : "drop_sub");
+  $("#file").accept = view === "2" || view === "3" ? ".srt" : "audio/*,video/*,.mkv,.m4a,.wav,.mp3,.mp4,.webm,.ogg,.flac,.srt";
   const three = view === "3";
-  $("#drop").hidden = three; $("#jobs").hidden = false; $("#stage3-note").hidden = true;
+  $("#drop").hidden = false; $("#jobs").hidden = false; $("#stage3-note").hidden = true;
   if (three) { loadVoice(); Object.keys(plans).forEach((k) => delete plans[k]); }
   renderModelRow(); renderJobs();
 }
@@ -480,7 +481,7 @@ function jobCard(j) {
     btns.append(el("a", { class: "btn", href: `/api/jobs/${j.id}/srt` }, tr("download")));
     if (j.took) btns.append(el("span", { class: "hint" }, `${tr("took")} ${fmtEta(j.took)}`));
   }
-  if ((j.status === "done" || j.status === "error") && j.source !== "srt") {
+  if ((j.status === "done" || j.status === "error") && !String(j.source || "").startsWith("srt")) {
     btns.append(el("button", { class: "btn", onclick: async () => {
       if (!confirm(tr("retrans_confirm"))) return;
       try { const upd = await api(`/api/jobs/${j.id}/retranscribe`, { method: "POST" }); const i = jobs.findIndex((x) => x.id === upd.id); if (i >= 0) jobs[i] = upd; renderJobs(); follow(upd); }
@@ -495,7 +496,7 @@ function jobCard(j) {
 let jobsSig = "", voiceEl = null, voiceSig = "", voiceOpen = null;
 function renderJobs() {
   const root = $("#jobs"); if (!root) return;
-  const shown = jobs.filter((j) => (view === "3" ? j.en && j.en.status === "done" : view === "2" ? j.status === "done" : j.source !== "srt"));
+  const shown = jobs.filter((j) => (view === "3" ? j.en && j.en.status === "done" : view === "2" ? j.status === "done" && j.source !== "srt-en" : !String(j.source || "").startsWith("srt")));
   // Nothing visible changed (the 8-second safety refresh, a progress event with the same numbers): leave the page alone.
   const sig = JSON.stringify([view, prefs.lang, shown.map((j) => ({ ...j, now: 0 })), view === "3" ? [plans, voice] : 0]);
   if (sig === jobsSig && root.children.length) return;
@@ -535,7 +536,7 @@ function jobCard2(j) {
   const en = j.en || {}, busy = en.status === "queued" || en.status === "running";
   const card = el("div", { class: "job", "data-id": j.id },
     el("div", { class: "job-head" }, el("div", { class: "job-name ar", dir: "auto" }, j.name),
-      el("span", { class: "pill" }, tr(j.source === "srt" ? "src_srt" : "src_asr")),
+      el("span", { class: "pill" }, tr(String(j.source || "").startsWith("srt") ? "src_srt" : "src_asr")),
       el("span", { class: "pill " + (en.status === "done" ? "ok" : en.status === "error" ? "bad" : "") }, en.status ? tr(en.status) : "—")));
   const desc = el("textarea", { class: "desc", rows: "2", dir: "auto", placeholder: tr("desc_ph"), disabled: busy,
     oninput: (e) => (descDraft[j.id] = e.target.value) }, descDraft[j.id] ?? j.description ?? "");
@@ -670,7 +671,11 @@ function upload(file) {
   x.upload.onprogress = (e) => { if (e.lengthComputable) fill.style.width = (100 * e.loaded / e.total) + "%"; };
   x.onload = () => {
     bar.hidden = true;
-    if (x.status === 201) { const j = JSON.parse(x.responseText); jobs.unshift(j); renderJobs(); follow(j); }
+    if (x.status === 201) {
+      const j = JSON.parse(x.responseText); jobs.unshift(j); renderJobs(); follow(j);
+      const home = j.source === "srt" ? "2" : j.source === "srt-en" ? "3" : null; // a subtitle file goes to the stage it belongs to
+      if (home && view !== home) { toast(tr(home === "2" ? "srt_to2" : "srt_to3")); setView(home); }
+    }
     else { try { toast(JSON.parse(x.responseText).error); } catch { toast(tr("failed")); } }
   };
   x.onerror = () => { bar.hidden = true; toast(tr("failed")); };
@@ -719,6 +724,7 @@ async function openAudit(id, lang = "ar", jump = false) {
     cueLang = lang;
     const [job, data] = await Promise.all([api(`/api/jobs/${id}`), api(`/api/jobs/${id}/cues?lang=${lang}`)]);
     cur = job; cues = data.cues; dirty = false; activeIdx = -1; again.clear(); updateAgain();
+    undoStack.length = 0; $("#t-undo").disabled = true; fillShiftScope(); levels = null;
     $("#audit-title").textContent = job.name; $("#audit-dl").href = `/api/jobs/${id}/srt?lang=${lang}`;
     $("#overlay").dir = lang === "en" ? "ltr" : "rtl"; $("#overlay").classList.toggle("ar", lang !== "en");
     if (job.media) video.src = `/api/jobs/${id}/media`; else { video.removeAttribute("src"); video.load(); toast(tr("no_media")); }
@@ -728,6 +734,7 @@ async function openAudit(id, lang = "ar", jump = false) {
     if (voice === null) { try { voice = await api("/api/voice"); } catch (e) { /* no voice info */ } }
     loadDubPlan();
     updateNext();
+    if (lang === "ar") loadLevels();
     if (jump) setTimeout(() => nextBad(true), 350);
     const a = $("#audit"); a.classList.add("open"); a.setAttribute("aria-hidden", "false");
   } catch (e) { toast(e.message); }
@@ -835,9 +842,10 @@ function renderCues() {
       el("div", { class: "side" }, el("button", { class: "time", onclick: () => { video.currentTime = c.start + 0.01; video.play(); } }, fmtTime(c.start)),
         en ? el("button", { class: "speak", hidden: true, title: tr("speak_again"), onclick: (e) => { const p = pieceOf(i + 1); if (!p) return; if (redoMarks.has(p.n)) redoMarks.delete(p.n); else redoMarks.add(p.n); markCues(); } }, "🔊") : null,
         el("button", { class: "again", title: tr(en ? "translate_again" : "hear_again"), onclick: (e) => { if (again.has(i)) again.delete(i); else again.add(i); e.currentTarget.classList.toggle("on", again.has(i)); updateAgain(); } }, en ? "↻" : "🎧")),
-      el("div", {}, ta, chips, el("div", { class: "sugg" })));
+      el("div", {}, ta, chips, el("div", { class: "sugg" }), rowTools(c, i, ta), el("div", { class: "gaps" })));
     root.append(row); requestAnimationFrame(() => fit(ta));
   });
+  renderGaps();
   markCues();
 }
 function updateOverlay() {
@@ -900,8 +908,151 @@ async function refreshBad() {
     updateNext();
   } catch (e) { /* the list stays as it was */ }
 }
+// ---------------------------------------------------------------- possible missing speech (Arabic editor)
+let levels = null; // {window, db}: how loud the original is, a measure every quarter second
+async function loadLevels() {
+  levels = null; if (!cur || !cur.media) return;
+  const id = cur.id;
+  try { const l = await api(`/api/jobs/${id}/levels`); if (cur && cur.id === id) { levels = l; renderGaps(); } } catch (e) { /* no original: no marks */ }
+}
+// Stretches that are clearly loud (about as loud as the speech that has subtitles) for 1.5 s or more, with no subtitle.
+function findGaps() {
+  if (cueLang !== "ar" || !levels || !cues.length) return [];
+  const w = levels.window, db = levels.db, inside = [];
+  cues.forEach((c) => { for (let k = Math.floor(c.start / w); k < Math.ceil(c.end / w) && k < db.length; k++) if (k >= 0) inside.push(db[k]); });
+  if (inside.length < 8) return [];
+  inside.sort((a, b) => a - b);
+  const loud = inside[inside.length >> 1] - 10, covered = new Uint8Array(db.length);
+  cues.forEach((c) => { for (let k = Math.floor((c.start - 0.3) / w); k <= Math.ceil((c.end + 0.3) / w); k++) if (k >= 0 && k < db.length) covered[k] = 1; });
+  const dismissed = store.get("gap." + cur.id, []), out = [];
+  let from = -1, last = -1;
+  const close = () => {
+    if (from >= 0 && (last + 1 - from) * w >= 1.5) {
+      const g = { start: Math.round(from * w * 100) / 100, end: Math.round((last + 1) * w * 100) / 100 };
+      if (!dismissed.includes(Math.round(g.start * 2) / 2)) out.push(g);
+    }
+    from = -1; last = -1;
+  };
+  for (let k = 0; k < db.length; k++) {
+    const isLoud = !covered[k] && db[k] > loud;
+    if (isLoud) { if (from < 0) from = k; last = k; } else if (from >= 0 && (covered[k] || k - last > 2)) close();
+  }
+  close();
+  return out;
+}
+function renderGaps() {
+  const rows = [...$("#cues").children]; rows.forEach((r) => { const g = r.querySelector(".gaps"); if (g) g.replaceChildren(); });
+  findGaps().forEach((g) => {
+    let after = -1; cues.forEach((c, i) => { if (c.start <= g.start) after = i; });
+    const host = rows[Math.max(after, 0)] && rows[Math.max(after, 0)].querySelector(".gaps"); if (!host) return;
+    const res = el("div", { class: "gapres" });
+    const box = el("div", { class: "gapbox" }, el("span", { class: "gaptitle" }, `⚠ ${tr("gap_title")} · ${fmtTime(g.start)}–${fmtTime(g.end)}`),
+      el("button", { type: "button", title: tr("gap_play"), onclick: () => { video.currentTime = g.start; video.play(); } }, "▶"),
+      el("button", { type: "button", onclick: async (e) => {
+        const b = e.currentTarget; b.disabled = true; res.textContent = tr("working");
+        try {
+          const { results } = await api(`/api/jobs/${cur.id}/relisten`, { method: "POST", body: JSON.stringify({ spans: [[g.start, g.end]] }) });
+          const found = results[0].suggestions; res.replaceChildren();
+          if (!found.length) res.append(el("span", { class: "hint" }, tr("gap_none")));
+          found.forEach((x) => res.append(el("button", { class: "chip ar", type: "button", dir: "rtl", onclick: () => { snapshot(); const fresh = blank(g.start, g.end); fresh.text = x.text; cues.push(fresh); structureChanged(fresh); } }, `${tr("sug_" + x.variant)}: ${x.text}`)));
+        } catch (err) { res.replaceChildren(); toast(err.message); }
+        b.disabled = false;
+      } }, "🎧 " + tr("gap_listen")),
+      el("button", { type: "button", onclick: () => { snapshot(); const fresh = blank(g.start, g.end); cues.push(fresh); structureChanged(fresh); } }, "＋ " + tr("gap_add")),
+      el("button", { type: "button", title: "✕", onclick: () => { const d = store.get("gap." + cur.id, []); d.push(Math.round(g.start * 2) / 2); store.set("gap." + cur.id, d); renderGaps(); } }, "✕"), res);
+    host.append(box);
+  });
+}
+// ---------------------------------------------------------------- subtitle tools (both languages)
+const undoStack = [];
+const r2 = (x) => Math.round(x * 100) / 100;
+function snapshot() { undoStack.push(JSON.stringify(cues)); if (undoStack.length > 40) undoStack.shift(); $("#t-undo").disabled = false; }
+// After any change of lines or times: keep time order, forget what is tied to the old line numbers, redraw.
+function structureChanged(focus) {
+  cues.forEach((c) => { c.changes = []; });
+  cues.sort((a, b) => a.start - b.start);
+  dirty = true; again.clear(); updateAgain(); dubPlan = null; redoMarks.clear();
+  activeIdx = -1; renderCues(); markCues(); updateNext();
+  if (focus) { const i = cues.indexOf(focus), row = $("#cues").children[i]; if (row) { row.scrollIntoView({ block: "nearest" }); const ta = row.querySelector("textarea"); if (ta) ta.focus({ preventScroll: true }); } }
+}
+const blank = (start, end) => ({ start: r2(start), end: r2(end), text: "", changes: [], bad: false });
+function addAfter(i) {
+  snapshot(); const c = cues[i], next = cues[i + 1];
+  const start = c.end, end = next && next.start - start >= 0.3 ? Math.min(start + 2, next.start) : start + 1.5;
+  const fresh = blank(start, end); cues.splice(i + 1, 0, fresh); structureChanged(fresh);
+}
+function addAtPlayhead() {
+  if (!cur) return; snapshot();
+  const t = video.currentTime || 0, next = cues.find((c) => c.start > t);
+  const end = next && next.start - t >= 0.3 ? Math.min(t + 2, next.start) : t + 1.5;
+  const fresh = blank(t, end); cues.push(fresh); structureChanged(fresh);
+}
+function splitAt(i, ta) {
+  const c = cues[i], text = c.text; let pos = ta.selectionStart;
+  if (!(pos > 0 && pos < text.length)) { pos = text.lastIndexOf(" ", Math.floor(text.length / 2)); if (pos <= 0) { toast(tr("t_split_bad")); return; } }
+  const a = text.slice(0, pos).trim(), b = text.slice(pos).trim(); if (!a || !b) { toast(tr("t_split_bad")); return; }
+  const t = video.currentTime, mid = t > c.start + 0.2 && t < c.end - 0.2 ? t : c.start + (c.end - c.start) * a.length / (a.length + b.length);
+  snapshot();
+  const second = { ...c, start: r2(mid), text: b, changes: [] }; c.end = r2(mid); c.text = a;
+  cues.splice(i + 1, 0, second); structureChanged(second);
+}
+function mergeNext(i) {
+  const c = cues[i], n = cues[i + 1]; if (!n) return; snapshot();
+  c.text = `${c.text} ${n.text}`.trim(); c.end = Math.max(c.end, n.end); c.bad = c.bad || n.bad; cues.splice(i + 1, 1); structureChanged(c);
+}
+function swapText(i, j) {
+  if (!cues[j]) return; snapshot();
+  const a = cues[i], b = cues[j]; [a.text, b.text] = [b.text, a.text]; [a.bad, b.bad] = [b.bad, a.bad]; structureChanged(b);
+}
+function removeAt(i) { snapshot(); cues.splice(i, 1); structureChanged(null); }
+function setTime(i, key, value) {
+  const c = cues[i], v = Math.max(0, Number(value)); if (!Number.isFinite(v)) return;
+  snapshot(); c[key] = r2(v);
+  if (key === "start" && c.end <= c.start) c.end = r2(c.start + 0.5);
+  if (key === "end" && c.end <= c.start) c.start = r2(Math.max(0, c.end - 0.5));
+  structureChanged(c);
+}
+function rowTools(c, i, ta) {
+  const b = (label, key, onclick, cls = "") => el("button", { type: "button", class: cls, title: tr(key), "aria-label": tr(key), onclick }, label);
+  const num = (key, field) => el("input", { type: "number", class: "tnum", step: "0.1", min: "0", title: tr(key), "aria-label": tr(key), value: c[field].toFixed(2),
+    onchange: (e) => setTime(i, field, e.target.value) });
+  return el("div", { class: "tools" }, num("tl_start", "start"), b("⇤", "tl_now_start", () => setTime(i, "start", video.currentTime)),
+    num("tl_end", "end"), b("⇥", "tl_now_end", () => setTime(i, "end", video.currentTime)), el("span", { class: "sep" }),
+    b("＋", "tl_add", () => addAfter(i)), b("✂", "tl_split", () => splitAt(i, ta)), b("⤵", "tl_merge", () => mergeNext(i)),
+    b("▲", "tl_up", () => swapText(i, i - 1)), b("▼", "tl_down", () => swapText(i, i + 1)), b("🗑", "tl_del", () => removeAt(i), "danger"));
+}
+$("#t-add").onclick = addAtPlayhead;
+$("#t-undo").onclick = () => {
+  const last = undoStack.pop(); if (!last) { toast(tr("t_nothing")); return; }
+  cues = JSON.parse(last); dirty = true; again.clear(); updateAgain(); dubPlan = null; redoMarks.clear(); activeIdx = -1;
+  renderCues(); markCues(); updateNext(); $("#t-undo").disabled = !undoStack.length;
+};
+function fillShiftScope() {
+  const s = $("#t-shift-scope"); const was = s.value; s.replaceChildren(...[["all", tr("t_all")], ["from", tr("t_from")]].map(([v, t]) => el("option", { value: v }, t))); if (was) s.value = was;
+}
+$("#t-shift-go").onclick = () => {
+  const d = Number($("#t-shift-sec").value); if (!Number.isFinite(d) || d === 0) { toast(tr("t_shift_bad")); return; }
+  const from = $("#t-shift-scope").value === "from" ? Math.max(activeIdx, 0) : 0; snapshot();
+  cues.forEach((c, k) => { if (k >= from) { c.start = r2(Math.max(0, c.start + d)); c.end = r2(Math.max(c.start + 0.1, c.end + d)); } });
+  structureChanged(null);
+};
+$("#t-import").onclick = () => $("#t-file").click();
+$("#t-file").onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || !cur) return;
+  if (!confirm(tr("t_import_confirm"))) return;
+  try {
+    if (dirty) await saveCues(true);
+    await api(`/api/jobs/${cur.id}/importsrt?lang=${cueLang}`, { method: "POST", body: f });
+    undoStack.length = 0; toast(tr("t_imported")); await loadJobs(); await openAudit(cur.id, cueLang);
+  } catch (err) { toast(err.message); }
+};
+// The download always gives what you see: unsaved edits are saved first.
+$("#audit-dl").addEventListener("click", async (e) => {
+  if (!dirty) return; e.preventDefault(); const href = e.currentTarget.href; await saveCues(true); window.location.href = href;
+});
 async function saveCues(quiet) {
   try {
+    if (cues.some((c) => !c.text.trim())) { cues = cues.filter((c) => c.text.trim()); cues.forEach((c) => { c.changes = []; }); again.clear(); updateAgain(); dubPlan = null; redoMarks.clear(); renderCues(); updateNext(); }
     const r = await api(`/api/jobs/${cur.id}/cues?lang=${cueLang}`, { method: "PUT", body: JSON.stringify({ cues: cues.map(({ start, end, text }) => ({ start, end, text })) }) });
     dirty = false;
     refreshBad();

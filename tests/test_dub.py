@@ -414,3 +414,16 @@ def test_nothing_to_speak_just_rebuilds_the_audio(ready):
     (store.dir(job) / "dub.en.wav").unlink()
     dub.run_dub(store, job, run, [models])
     assert (store.dir(job) / "dub.en.wav").is_file() and store.get(job)["dub"]["spoken"] == 0
+
+
+@needs_ffmpeg
+def test_dub_an_english_srt_you_brought_has_no_video_and_gives_audio(ready):
+    """A job made from an English .srt alone (no original file): the result is the audio."""
+    store, home, models = ready
+    job = store.create("talk.en.srt")["id"]
+    (store.dir(job) / "en.reviewed.srt").write_text(EN, encoding="utf-8")
+    dub.run_dub(store, job, settings.load(home), [models])
+    state = store.get(job)["dub"]
+    assert state["status"] == "done" and state["video"] is False, state
+    assert (store.dir(job) / "dub.en.wav").is_file()
+    assert not (store.dir(job) / "dub.mp4").exists()

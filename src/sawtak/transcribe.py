@@ -263,6 +263,9 @@ def run_job(
         if not raw.is_file():
             raise SawtakError("Whisper finished but wrote no subtitles")
         if dtw and (folder / "ar.raw.json").is_file():  # times from the words, not the sentences
+            (folder / "ar.conf.json").write_text(
+                json.dumps(wordtime.confidences(folder / "ar.raw.json")), encoding="utf-8"
+            )  # how sure Whisper was of each sentence (the editor marks the shaky ones)
             by_word = wordtime.cues_from_json(folder / "ar.raw.json")
             if by_word:
                 raw.write_text(srt.format(by_word), encoding="utf-8")

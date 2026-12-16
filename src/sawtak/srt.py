@@ -54,3 +54,46 @@ def format(cues: list[Cue]) -> str:  # noqa: A001 - mirrors parse()
     for n, c in enumerate(cues, 1):
         out.append(f"{n}\n{format_time(c.start)} --> {format_time(c.end)}\n{c.text.strip()}\n")
     return "\n".join(out)
+
+
+_MARKUP = re.compile(r"<[^>]*>|\{\\[^}]*\}")  # <i>..</i>, <font ..>, {\an8} and the like
+
+
+def decode(raw: bytes) -> str:
+    """Text of an SRT file from any editor: UTF-8 (with or without BOM), else Windows Arabic
+    (cp1256, what older Arabic tools save), else Latin-1."""
+    for encoding in ("utf-8-sig", "cp1256"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("latin-1")
+
+
+def clean_import(text: str) -> list[Cue]:
+    """Subtitles from a file made elsewhere (a professional editor): styling tags are removed
+    (they would be spoken by the dub), empty and broken-time lines are fixed or dropped, and the
+    lines are put in time order. Raises ValueError when no subtitle can be read at all."""
+    cues: list[Cue] = []
+    for cue in parse(text):
+        words = re.sub(r"\s+", " ", _MARKUP.sub("", cue.text)).strip()
+        if not words:
+            continue
+        end = cue.end if cue.end > cue.start else cue.start + 0.5
+        cues.append(Cue(cue.start, end, words))
+    if not cues:
+        raise ValueError("no subtitles found in this file")
+    cues.sort(key=lambda c: c.start)
+    return cues
+
+
+def is_arabic(cues: list[Cue]) -> bool:
+    """Is this subtitle file mostly Arabic (and not English or another Latin-script language)?"""
+    arabic = latin = 0
+    for cue in cues:
+        for ch in cue.text:
+            if "\u0600" <= ch <= "\u06ff" or "\u0750" <= ch <= "\u077f":
+                arabic += 1
+            elif ch.isascii() and ch.isalpha():
+                latin += 1
+    return arabic >= latin
