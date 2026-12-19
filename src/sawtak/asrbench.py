@@ -13,6 +13,7 @@ Nothing here touches the network.
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import platform
@@ -26,6 +27,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
+from . import srt as srt_mod
 from . import textnorm
 from .errors import SawtakError
 
@@ -112,14 +114,40 @@ def probe_duration(path: Path) -> float:
         raise SawtakError(f"cannot read the length of {path}: {out.stderr.strip()}") from exc
 
 
-def prepare_audio(src: Path, workdir: Path) -> tuple[Path, float]:
-    """Convert to 16 kHz mono WAV (what the engines expect). Returns (file, seconds)."""
+def parse_clip(text: str) -> tuple[float, float]:
+    """ "START,LENGTH" -> (start, length) in seconds. Each part is seconds or mm:ss, e.g. 120,180
+    or 2:00,3:00 (a clip of 3 minutes starting at minute 2)."""
+
+    def secs(part: str) -> float:
+        bits = [float(b) for b in part.strip().split(":")]
+        return sum(b * 60**i for i, b in enumerate(reversed(bits)))
+
+    pieces = text.split(",")
+    try:
+        if len(pieces) != 2:
+            raise ValueError
+        start, length = secs(pieces[0]), secs(pieces[1])
+    except ValueError:
+        raise SawtakError(
+            "--clip looks like 120,180 (start and length; seconds or mm:ss)"
+        ) from None
+    if start < 0 or length <= 0:
+        raise SawtakError("--clip needs a start of 0 or more and a length above 0")
+    return start, length
+
+
+def prepare_audio(
+    src: Path, workdir: Path, clip: tuple[float, float] | None = None
+) -> tuple[Path, float]:
+    """Convert to 16 kHz mono WAV (what the engines expect). Returns (file, seconds).
+    With `clip` = (start, length) only that part is kept."""
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise SawtakError("ffmpeg and ffprobe are needed to prepare the audio")
     workdir.mkdir(parents=True, exist_ok=True)
     out = workdir / f"{src.stem}.16k.wav"
+    window = ["-ss", str(clip[0]), "-t", str(clip[1])] if clip else []
     done = subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-ar", "16000", "-ac", "1",
+        ["ffmpeg", "-y", "-v", "error", *window, "-i", str(src), "-ar", "16000", "-ac", "1",
          "-c:a", "pcm_s16le", str(out)],
         capture_output=True, text=True, check=False,
     )  # fmt: skip
@@ -186,21 +214,42 @@ class Variant:
     text_in_file: bool  # True: an SRT is written to <prefix>.srt; False: text is printed
 
 
+def model_label(model: Path) -> str:
+    """Short name of a ggml model file: ggml-large-v3-turbo-q8_0.bin -> large-v3-turbo-q8_0."""
+    stem = model.stem
+    return stem[5:] if stem.startswith("ggml-") else stem
+
+
 def whisper_variants(
-    binary: Path, model: Path, threads: list[int], prompts: list[tuple[str, str]], extra: list[str]
+    binary: Path,
+    models: Path | list[Path],
+    threads: list[int],
+    prompts: list[tuple[str, str]],
+    extra: list[str],
+    beams: list[int] | None = None,
 ) -> list[Variant]:
+    """One variant per model x threads x prompt x beam size. A single model keeps the short
+    old name (`whisper-turbo-t8`), several models are named after their files."""
+    model_list = [models] if isinstance(models, Path) else list(models)
     variants: list[Variant] = []
-    for t in threads:
-        for label, prompt in prompts:
+    for model in model_list:
+        # the old name when it is the one turbo file, so earlier reports still compare
+        tag = "turbo" if len(model_list) == 1 else model_label(model)
+        for t in threads:
+            for beam in beams or [0]:
+                for label, prompt in prompts:
 
-            def build(wav, prefix, t=t, prompt=prompt):
-                cmd = [str(binary), "-m", str(model), "-f", str(wav), "-l", "ar", "-t", str(t),
-                       "-osrt", "-of", str(prefix), "-np"]  # fmt: skip
-                if prompt:
-                    cmd += ["--prompt", prompt]
-                return cmd + extra
+                    def build(wav, prefix, model=model, t=t, beam=beam, prompt=prompt):
+                        cmd = [str(binary), "-m", str(model), "-f", str(wav), "-l", "ar",
+                               "-t", str(t), "-osrt", "-of", str(prefix), "-np"]  # fmt: skip
+                        if beam:
+                            cmd += ["-bs", str(beam)]
+                        if prompt:
+                            cmd += ["--prompt", prompt]
+                        return cmd + extra
 
-            variants.append(Variant(f"whisper-turbo-t{t}{label}", build, text_in_file=True))
+                    name = f"whisper-{tag}-t{t}" + (f"-b{beam}" if beam else "") + label
+                    variants.append(Variant(name, build, text_in_file=True))
     return variants
 
 
@@ -264,12 +313,13 @@ def run_bench(
     out_dir: Path,
     timeout: float | None,
     log: Callable[[str], None] = print,
+    clip: tuple[float, float] | None = None,
 ) -> tuple[list[RunResult], dict[str, float]]:
     """Run every variant on every sample. Returns the results and each sample's length."""
     results: list[RunResult] = []
     durations: dict[str, float] = {}
     for sample in samples:
-        wav, seconds = prepare_audio(sample, out_dir / "work")
+        wav, seconds = prepare_audio(sample, out_dir / "work", clip)
         durations[sample.stem] = seconds
         for variant in variants:
             raw = out_dir / "raw"
@@ -384,14 +434,38 @@ def render_report(
 
     if refs:
         rows = []
-        for r in ok:
-            if r.sample in refs:
-                rows.append([r.sample, r.variant, f"{textnorm.wer(refs[r.sample], r.text):.1%}",
-                             f"{textnorm.cer(refs[r.sample], r.text):.1%}"])  # fmt: skip
+        scored = [r for r in ok if r.sample in refs]
+        for r in sorted(scored, key=lambda r: (r.sample, textnorm.wer(refs[r.sample], r.text))):
+            rows.append([r.sample, r.variant, f"{textnorm.wer(refs[r.sample], r.text):.1%}",
+                         f"{textnorm.cer(refs[r.sample], r.text):.1%}",
+                         f"{r.seconds / 60:.1f} min"])  # fmt: skip
         if rows:
             out += ["## Accuracy against your corrected text", "",
-                    "Diacritics, punctuation and alef/ya/ta-marbuta spellings are ignored.", "",
-                    _table(["Sample", "Engine", "WER", "CER"], rows), ""]  # fmt: skip
+                    "Best first. Diacritics, punctuation and alef/ya/ta-marbuta spellings are "
+                    "ignored. WER = share of words that are wrong.", "",
+                    _table(["Sample", "Engine", "WER", "CER", "Time"], rows), ""]  # fmt: skip
+
+        rows = []
+        for sample in dict.fromkeys(r.sample for r in scored):
+            ref = refs[sample]
+            sh = shape(ref)
+            rows.append([sample, "**reference**", "-", "-", f"{sh['commas']:.1f}",
+                         f"{sh['stops']:.1f}", f"{sh['avg_line']:.0f}",
+                         f"{sh['too_long']:.0%}"])  # fmt: skip
+            for r in (x for x in scored if x.sample == sample):
+                rec, prec = break_scores(ref, r.text)
+                sh = shape(r.text)
+                rows.append([sample, r.variant, f"{rec:.0%}", f"{prec:.0%}",
+                             f"{sh['commas']:.1f}", f"{sh['stops']:.1f}",
+                             f"{sh['avg_line']:.0f}", f"{sh['too_long']:.0%}"])  # fmt: skip
+        if rows:
+            out += ["## How the subtitles read (against the reference)", "",
+                    "Breaks found = share of the reference's line breaks that the engine also "
+                    "made; Breaks right = share of the engine's breaks that the reference also "
+                    "has. Commas / stops are per 100 words (the reference row shows what is "
+                    "normal for it). Long = share of lines over 42 characters.", "",
+                    _table(["Sample", "Engine", "Breaks found", "Breaks right", "Commas",
+                            "Stops", "Avg line", "Long"], rows), ""]  # fmt: skip
 
     for sample in durations:
         runs = [r for r in ok if r.sample == sample]
@@ -433,16 +507,97 @@ def srt_to_text(srt: str) -> str:
     return "\n".join(keep)
 
 
-def load_refs(samples: list[Path], ref_dir: Path | None) -> dict[str, str]:
-    """Corrected transcripts: <name>.ref.txt or <name>.ref.srt next to the audio (or in ref_dir)."""
+def srt_slice(srt_text: str, start: float, length: float) -> str:
+    """The lines of an SRT that are spoken inside [start, start+length): a subtitle belongs to
+    the window when its middle falls inside it."""
+    keep = []
+    for cue in srt_mod.parse(srt_text):
+        if start <= (cue.start + cue.end) / 2 < start + length:
+            keep.append(cue.text)
+    return "\n".join(keep)
+
+
+def _lines(text: str) -> list[str]:
+    return [ln for ln in text.splitlines() if textnorm.words(ln)]
+
+
+def break_scores(reference: str, hypothesis: str) -> tuple[float, float]:
+    """How well the line breaks of `hypothesis` match the reference's (both texts have one
+    subtitle line per text line). Words are matched first, then every reference break is
+    looked up: (recall, precision), or (0, 0) when there is nothing to compare.
+    recall = share of the reference's breaks that the hypothesis also has;
+    precision = share of the hypothesis' breaks that the reference also has."""
+
+    def flat(lines: list[str]) -> tuple[list[str], set[int]]:
+        out: list[str] = []
+        ends: set[int] = set()
+        for ln in lines:
+            out += textnorm.words(ln)
+            ends.add(len(out))  # a break after this many words
+        ends.discard(len(out))  # the last line is not a break
+        return out, ends
+
+    ref_words, ref_ends = flat(_lines(reference))
+    hyp_words, hyp_ends = flat(_lines(hypothesis))
+    if not ref_ends or not hyp_ends:
+        return 0.0, 0.0
+    # map word positions of the hypothesis onto the reference through the matched words
+    pos: dict[int, int] = {}
+    for i, j, n in difflib.SequenceMatcher(
+        None, ref_words, hyp_words, autojunk=False
+    ).get_matching_blocks():
+        for k in range(n):
+            pos[j + k + 1] = i + k + 1
+    hit_ref = {pos[e] for e in hyp_ends if e in pos and pos[e] in ref_ends}
+    hit_hyp = sum(1 for e in hyp_ends if e in pos and pos[e] in ref_ends)
+    return len(hit_ref) / len(ref_ends), hit_hyp / len(hyp_ends)
+
+
+_COMMAS = "،,؛;"
+_STOPS = ".?!؟"
+
+
+def shape(text: str, max_chars: int = 42) -> dict[str, float]:
+    """Numbers that describe how a transcript reads: commas and full stops per 100 words,
+    average line length, and the share of lines longer than `max_chars`."""
+    lines = _lines(text)
+    n_words = sum(len(textnorm.words(ln)) for ln in lines) or 1
+    lengths = [len(ln.strip()) for ln in lines] or [0]
+    return {
+        "commas": 100 * sum(text.count(c) for c in _COMMAS) / n_words,
+        "stops": 100 * sum(text.count(c) for c in _STOPS) / n_words,
+        "avg_line": sum(lengths) / len(lengths),
+        "too_long": sum(1 for n in lengths if n > max_chars) / len(lengths),
+        "lines": float(len(lengths)),
+    }
+
+
+def load_refs(
+    samples: list[Path],
+    ref_dir: Path | None,
+    ref_file: Path | None = None,
+    clip: tuple[float, float] | None = None,
+) -> dict[str, str]:
+    """Corrected transcripts: --ref FILE (one audio file only), else <name>.ref.txt or
+    <name>.ref.srt next to the audio (or in ref_dir). With `clip`, an SRT is cut to the same
+    window as the audio; a plain text file cannot be cut, so it must already be that part."""
     refs: dict[str, str] = {}
     for s in samples:
         folder = ref_dir or s.parent
-        txt, srt = folder / f"{s.stem}.ref.txt", folder / f"{s.stem}.ref.srt"
-        if txt.is_file():
-            refs[s.stem] = txt.read_text(encoding="utf-8")
-        elif srt.is_file():
-            refs[s.stem] = srt_to_text(srt.read_text(encoding="utf-8"))
+        found = ref_file if ref_file else None
+        if found is None:
+            for cand in (folder / f"{s.stem}.ref.txt", folder / f"{s.stem}.ref.srt"):
+                if cand.is_file():
+                    found = cand
+                    break
+        if found is None:
+            continue
+        raw = found.read_bytes()
+        text = srt_mod.decode(raw)
+        if found.suffix.lower() == ".srt":
+            refs[s.stem] = srt_slice(text, *clip) if clip else srt_to_text(text)
+        else:
+            refs[s.stem] = text
     return refs
 
 
@@ -452,7 +607,7 @@ def run(
     *,
     search: list[Path],
     whisper_bin: Path | None,
-    whisper_model: Path | None,
+    whisper_model: Path | list[Path] | None,
     audiocpp_bin: Path | None,
     qwencleo_dir: Path | None,
     threads: list[int],
@@ -464,6 +619,9 @@ def run(
     ref_dir: Path | None,
     only: str = "both",
     log: Callable[[str], None] = print,
+    ref_file: Path | None = None,
+    clip: tuple[float, float] | None = None,
+    beams: list[int] | None = None,
 ) -> Path:
     """Find the engines, run them, write report.md and results.json. Returns the report path."""
     for a in audio:
@@ -472,7 +630,17 @@ def run(
     roots = [Path.cwd(), *search]
 
     wbin = whisper_bin or find_binary(["whisper-cli", "whisper-cpp"], roots)
-    wmodel = whisper_model or find_file("ggml-large-v3-turbo.bin", roots)
+    if isinstance(whisper_model, Path):
+        wmodels = [whisper_model]
+    elif whisper_model:
+        wmodels = list(whisper_model)
+    else:
+        found_model = find_file("ggml-large-v3-turbo.bin", roots)
+        wmodels = [found_model] if found_model else []
+    for m in wmodels:
+        if not m.is_file():
+            raise SawtakError(f"whisper model not found: {m}")
+    wmodel = wmodels[0] if wmodels else None
     abin = audiocpp_bin or find_binary(["audiocpp_cli"], roots)
     cleo = qwencleo_dir
     if cleo is None:
@@ -484,8 +652,10 @@ def run(
     if only == "qwencleo":
         pass  # whisper was not asked for
     elif wbin and wmodel:
-        log(f"whisper program: {wbin}\nwhisper model:   {wmodel}")
-        variants += whisper_variants(wbin, wmodel, threads, prompts, shlex.split(extra_whisper))
+        log(f"whisper program: {wbin}\nwhisper model(s): {', '.join(str(m) for m in wmodels)}")
+        variants += whisper_variants(
+            wbin, wmodels, threads, prompts, shlex.split(extra_whisper), beams
+        )
     else:
         log(f"skipping whisper: program={wbin or 'NOT FOUND (use --whisper-bin)'}, "
             f"model={wmodel or 'NOT FOUND (use --whisper-model)'}")  # fmt: skip
@@ -504,8 +674,8 @@ def run(
     for v in variants:
         log(f"  - {v.name}")
     out_dir.mkdir(parents=True, exist_ok=True)
-    results, durations = run_bench(audio, variants, out_dir, timeout, log)
-    refs = load_refs(audio, ref_dir)
+    results, durations = run_bench(audio, variants, out_dir, timeout, log, clip)
+    refs = load_refs(audio, ref_dir, ref_file, clip)
     report = render_report(results, durations, refs, machine_summary())
     (out_dir / "report.md").write_text(report, encoding="utf-8")
     (out_dir / "results.json").write_text(

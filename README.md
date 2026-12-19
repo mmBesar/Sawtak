@@ -331,7 +331,7 @@ against the model page at download time) is still there for people who want it; 
 | `sawtak transcribe FILE` | Stage 1 from the terminal: `FILE.ar.srt`. |
 | `sawtak translate FILE.ar.srt [--description …]` | Stage 2 from the terminal. |
 | `sawtak doctor` | CPU, RAM, disk, ffmpeg and plain-language findings (offline). |
-| `sawtak asr-bench AUDIO…` | Compare speech engines on your own audio: speed, RAM, word differences. |
+| `sawtak asr-bench AUDIO…` | Compare speech engines on your own audio: speed, RAM, word differences. Give it the right answer (`--ref captions.srt`, e.g. YouTube's), a part to test (`--clip 2:00,3:00`), several models (`--whisper-model` repeated) and beam sizes (`--beams 1,5`): it scores word errors and how the lines break and are punctuated. |
 | `sawtak models scan / list / check / fetch / status / export / import` | Model store tools. |
 | `sawtak setup / start / stop / restart / status / service` | The portable folder. |
 
@@ -347,6 +347,7 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-19 (bench)**: `sawtak asr-bench` can score against a right answer such as YouTube's captions (`--ref`), test only a part (`--clip`), compare several Whisper models and beam sizes in one run, and report line breaks, commas and stops next to the reference. First step of the transcription-quality work (see the plan: measure, then punctuation and polish with the local LLM, then line splitting).
 - **2026-12-19**: **Continue by itself** (Settings, off by default): when stage 1 ends well, stage 2 starts; with the "all stages" choice, stage 3 starts after it too (only if your voice is set up). You can cancel any stage; a cancelled or failed stage never continues, and a stage that already ran is never started again. Measured: the voice model loads in 4–6 s per dub, so a "warm" voice server would save almost nothing and was not built.
 - **2026-12-16 (editor)**: Subtitle tools (add, split, merge, delete, swap, re-time, shift, undo). SRT import for Arabic and English from other editors (encoding and tags handled, backup kept). Possible-missing-speech boxes from the loudness of the original, and red marks for lines Whisper was unsure of. Dropping an English SRT goes straight to the dub; an Arabic SRT straight to translation.
 - **2026-12-16**: Fixed 🎧 Listen again failing with "bad request: 'hint'" (one of the two ways it listens had no entry in the list of options). A test now runs the whole chain with only the whisper program faked.

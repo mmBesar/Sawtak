@@ -240,7 +240,7 @@ def cmd_asr_bench(args: argparse.Namespace) -> int:
         Path(args.out),
         search=[Path(s) for s in args.search],
         whisper_bin=Path(args.whisper_bin) if args.whisper_bin else None,
-        whisper_model=Path(args.whisper_model) if args.whisper_model else None,
+        whisper_model=[Path(m) for m in args.whisper_model] or None,
         audiocpp_bin=Path(args.audiocpp_bin) if args.audiocpp_bin else None,
         qwencleo_dir=Path(args.qwencleo_dir) if args.qwencleo_dir else None,
         threads=[int(t) for t in args.threads.split(",")],
@@ -251,6 +251,9 @@ def cmd_asr_bench(args: argparse.Namespace) -> int:
         timeout=args.timeout,
         ref_dir=Path(args.ref_dir) if args.ref_dir else None,
         only=args.only,
+        ref_file=Path(args.ref) if args.ref else None,
+        clip=asrbench.parse_clip(args.clip) if args.clip else None,
+        beams=[int(b) for b in args.beams.split(",")] if args.beams else None,
     )
     print(f"\nReport written to {report}")
     return 0
@@ -543,7 +546,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="folder to look for programs/models in (repeatable)",
     )
     b.add_argument("--whisper-bin", help="path to whisper-cli")
-    b.add_argument("--whisper-model", help="path to ggml-large-v3-turbo.bin")
+    b.add_argument(
+        "--whisper-model",
+        action="append",
+        default=[],
+        help="a ggml model file; repeat it to compare several (e.g. turbo and the full large-v3)",
+    )
+    b.add_argument(
+        "--ref",
+        help="the right answer for the audio: an .srt (e.g. YouTube's captions) or a .txt file",
+    )
+    b.add_argument(
+        "--clip",
+        help="only use this part of the audio, START,LENGTH (seconds or mm:ss), e.g. 2:00,3:00",
+    )
+    b.add_argument("--beams", help="whisper beam sizes to try, e.g. 1,5")
     b.add_argument("--audiocpp-bin", help="path to audiocpp_cli")
     b.add_argument("--qwencleo-dir", help="folder that contains qwencleo-asr-q8_0.gguf")
     b.add_argument("--threads", default="8", help="whisper thread counts to try, e.g. 8 or 4,8,12")

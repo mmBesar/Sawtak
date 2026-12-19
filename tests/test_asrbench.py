@@ -5,6 +5,7 @@ import json
 import stat
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -284,3 +285,79 @@ def test_whisper_is_run_with_timestamps_and_srt_output(tmp_path, wav, fake_whisp
     args = (tmp_path / "out" / "raw" / "Sample-A.whisper-turbo-t2.args").read_text()
     # -nt (no timestamps) made Whisper drop sentences, so it must never be used.
     assert "-osrt" in args and "-nt" not in args.split()
+
+
+# ---- scoring against a reference (YouTube captions) ------------------------------
+
+YT = """1
+00:00:00,000 --> 00:00:02,000
+إصدار جديد من توزيعة المفضلة
+
+2
+00:00:02,000 --> 00:00:04,000
+فيدورا، وأهم توزيعات لينكس
+
+3
+00:00:60,000 --> 00:00:62,000
+هذا خارج المقطع
+"""
+
+
+def test_parse_clip():
+    assert asrbench.parse_clip("120,180") == (120.0, 180.0)
+    assert asrbench.parse_clip("2:00,3:00") == (120.0, 180.0)
+    for bad in ("120", "a,b", "5,0", "-1,10"):
+        with pytest.raises(SawtakError):
+            asrbench.parse_clip(bad)
+
+
+def test_the_reference_is_cut_to_the_clip():
+    cut = asrbench.srt_slice(YT, 0, 10)
+    assert "فيدورا" in cut and "خارج" not in cut
+    assert asrbench.srt_slice(YT, 55, 10).strip() == "هذا خارج المقطع"
+
+
+def test_break_scores_reward_matching_breaks():
+    ref = "إصدار جديد\nمن توزيعة\nالمفضلة فيدورا"
+    same = asrbench.break_scores(ref, ref)
+    assert same == (1.0, 1.0)
+    one_line = asrbench.break_scores(ref, "إصدار جديد من توزيعة المفضلة فيدورا")
+    assert one_line == (0.0, 0.0)  # no breaks to compare
+    shifted = asrbench.break_scores(ref, "إصدار\nجديد من توزيعة\nالمفضلة فيدورا")
+    assert shifted[0] < 1.0 and shifted[1] < 1.0
+    # a wrong word does not break the matching of the others
+    reworded = asrbench.break_scores(ref, "إصدار جديد\nمن توزيعه\nالمفضلة فيدورا")
+    assert reworded == (1.0, 1.0)
+
+
+def test_shape_counts_punctuation_and_long_lines():
+    sh = asrbench.shape("مرحبا بكم، في القناة.\nسطر")
+    assert sh["commas"] > 0 and sh["stops"] > 0 and sh["lines"] == 2
+    long = asrbench.shape("ك" * 60)
+    assert long["too_long"] == 1.0
+
+
+def test_several_models_get_their_own_names_and_beams(tmp_path):
+    a, b = tmp_path / "ggml-large-v3-turbo-q8_0.bin", tmp_path / "ggml-large-v3.bin"
+    names = [
+        v.name for v in asrbench.whisper_variants(Path("w"), [a, b], [8], [("", "")], [], [1, 5])
+    ]
+    assert names == [
+        "whisper-large-v3-turbo-q8_0-t8-b1", "whisper-large-v3-turbo-q8_0-t8-b5",
+        "whisper-large-v3-t8-b1", "whisper-large-v3-t8-b5",
+    ]  # fmt: skip
+    one = asrbench.whisper_variants(Path("w"), a, [8], [("", "")], [])
+    assert [v.name for v in one] == ["whisper-turbo-t8"]  # the old name is kept
+
+
+def test_full_run_with_a_youtube_reference_and_a_clip(tmp_path, wav, fake_whisper, fake_audiocpp):
+    ref = tmp_path / "yt.srt"
+    ref.write_text(YT, encoding="utf-8")
+    report = run_all(
+        tmp_path, wav, fake_whisper, fake_audiocpp, ref_file=ref, clip=(0.0, 5.0), beams=[5]
+    ).read_text(encoding="utf-8")
+    assert "Accuracy against your corrected text" in report
+    assert "How the subtitles read" in report and "**reference**" in report
+    assert "whisper-turbo-t2-b5" in report
+    args = (tmp_path / "out" / "raw" / "Sample-A.whisper-turbo-t2-b5.args").read_text()
+    assert "-bs 5" in args
