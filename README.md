@@ -37,6 +37,7 @@ Sawtak gets better with every video, because your corrections are kept for next 
 
 | What | Where | What it does |
 |---|---|---|
+| Listening care (beam size) | 5 | How many candidate sentences Whisper weighs. Measured on 2.5 min of a real video against YouTube's captions: 5 gave about 4–5 points fewer wrong words than 1 for about 5% more time (turbo). |
 | Continue by itself | Off | Starts the next stage when one ends (1 to 2, or all the way to the dub). It skips your review of the text, and the dub takes hours. Cancel any stage with its Cancel button. |
 | **Term dictionary** | `terms.txt` | Fixes words Whisper spells wrongly (`XT4 → EXT4`). When you edit a subtitle, the swaps you made are offered as rules (already-saved ones are not offered again). |
 | **Vocabulary** | `vocabulary.txt` | Technical names (Btrfs, systemd, KeePassXC…). Whisper gets them as a starting text, so it spells them right. Names in your saved rules are added automatically. |
@@ -347,6 +348,7 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-19 (beam)**: New setting *Listening care (beam size)*, default **5** (it was whisper's own default before, which I believe is 1). Measured with the bench on the same 2.5 minutes of a real video: wrong words 27.0% → 23.5% with your vocabulary hint, 27.5% → 22.8% without it, for about 5% more time. Not yet measured: whether the vocabulary hint helps or hurts overall (it gives punctuation and English words in English letters, but dropped one spoken English phrase and cut the last word in the test).
 - **2026-12-19 (bench 3)**: first real result (2.5 min of a video, scored against YouTube's captions): beam size 5 cut word errors by about 4–5 points for both turbo and the full large-v3 at almost no cost for turbo; the full large-v3 (5-bit file) was not better than turbo and 2.4× slower. `asr-bench` got `--vocab-prompt` (run with your own hint, as Sawtak does) and `--rescore` (score saved transcripts against another answer key). The line-break columns were removed from the report (they compared different things); punctuation per 100 words stays.
 - **2026-12-19 (bench 2)**: `asr-bench` reads YouTube's `.sbv` captions directly (the subtitle editor's import does too), prints its progress at once even when run with `nohup … > log`, and finds the whisper program in the portable folder of the `--config` in use.
 - **2026-12-19 (bench)**: `sawtak asr-bench` can score against a right answer such as YouTube's captions (`--ref`), test only a part (`--clip`), compare several Whisper models and beam sizes in one run, and report line breaks, commas and stops next to the reference. First step of the transcription-quality work (see the plan: measure, then punctuation and polish with the local LLM, then line splitting).

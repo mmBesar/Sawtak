@@ -31,7 +31,7 @@ def listen_again(
             "the original file is not in this job any more, so it cannot be heard again"
         )
     settings = settings_mod.load(store.home)
-    engines = dataclasses.replace(engines, threads=settings.threads)
+    engines = dataclasses.replace(engines, threads=settings.threads, beam=settings.beam_size)
     model, _ = transcribe.choose_models(engines, settings)
     plain = dataclasses.replace(engines, whisper_model=model, vad_model=None)
     start_text = vocab.prompt(store.home)

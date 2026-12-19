@@ -49,6 +49,7 @@ def clean_style(raw: dict | None) -> dict:
 @dataclass
 class Settings:
     threads: int = 8  # CPU threads for Whisper (the Orange Pi 6 has 12: 8 fast + 4 small)
+    beam_size: int = 5  # whisper beam search: weighs this many candidates (measured: 5 beats 1)
     timing: str = "words"  # "words": time each subtitle from its words (exact); "classic": old way
     auto_continue: str = (
         "off"  # after a stage ends: "off", "translate" (1 -> 2) or "dub" (1 -> 2 -> 3)
@@ -84,6 +85,7 @@ class Settings:
         cpus = os.cpu_count() or 4
         self.threads = min(max(int(self.threads), 1), cpus)
         self.max_chars = min(max(int(self.max_chars), 20), 120)
+        self.beam_size = min(max(int(self.beam_size), 1), 10)
         if self.auto_continue not in ("off", "translate", "dub"):
             self.auto_continue = "off"
         self.timing = self.timing if self.timing in ("words", "classic") else "words"

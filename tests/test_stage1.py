@@ -736,3 +736,15 @@ def test_one_download_has_subtitles_and_audio_in_both_languages(tmp_path, wav, e
         assert b"Hello there" in names.read("حلقة.en.srt")  # your edited English, not the automatic
     finally:
         httpd.shutdown()
+
+
+def test_beam_size_reaches_whisper_and_defaults_to_5(engines, tmp_path):
+    from sawtak import settings as settings_mod
+
+    assert settings_mod.Settings().beam_size == 5
+    assert settings_mod.Settings(beam_size=99).clean().beam_size == 10
+    assert settings_mod.Settings(beam_size=0).clean().beam_size == 1
+    assert "-bs" not in whisper_command(engines, tmp_path / "a.wav", tmp_path / "out")
+    engines.beam = 5
+    cmd = whisper_command(engines, tmp_path / "a.wav", tmp_path / "out")
+    assert cmd[cmd.index("-bs") + 1] == "5"

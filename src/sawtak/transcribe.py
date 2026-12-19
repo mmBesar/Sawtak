@@ -56,6 +56,7 @@ class Engines:
     extra: list[str] = field(default_factory=list)
     search: list[Path] = field(default_factory=list)  # where we looked (for later model lookups)
     dtw: str | None = None  # per-word timing preset (see wordtime.py); None = classic timing
+    beam: int = 0  # whisper beam size (-bs); 0 = leave whisper's own default
 
     @classmethod
     def find(
@@ -123,6 +124,8 @@ def whisper_command(engines: Engines, wav: Path, prefix: Path) -> list[str]:
         "-l", "ar", "-t", str(engines.threads),
         "-osrt", "-of", str(prefix), "-pp",  # an SRT file, and progress messages
     ]  # fmt: skip
+    if engines.beam > 0:  # more candidate sentences weighed before one is chosen
+        cmd += ["-bs", str(engines.beam)]
     if engines.dtw:  # per-word times; needs flash attention off and the silence filter off
         cmd += ["-nfa", "--dtw", engines.dtw, "-ojf"]
     elif engines.vad_model:
@@ -217,7 +220,7 @@ def run_job(
 ) -> None:
     """Run every step of stage 1 for one job. Errors are written to the job, never raised."""
     settings = settings or settings_mod.load(store.home)
-    engines = dataclasses.replace(engines, threads=settings.threads)
+    engines = dataclasses.replace(engines, threads=settings.threads, beam=settings.beam_size)
     try:
         model, vad = choose_models(engines, settings)
     except SawtakError as exc:
