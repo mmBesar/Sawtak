@@ -238,7 +238,9 @@ def cmd_asr_bench(args: argparse.Namespace) -> int:
     report = asrbench.run(
         [Path(a) for a in args.audio],
         Path(args.out),
-        search=[Path(s) for s in args.search],
+        # the folder of the sawtak.toml in use (the portable folder) holds engines/ and models/
+        search=[Path(s) for s in args.search]
+        + ([Path(args.config).expanduser().resolve().parent] if args.config else []),
         whisper_bin=Path(args.whisper_bin) if args.whisper_bin else None,
         whisper_model=[Path(m) for m in args.whisper_model] or None,
         audiocpp_bin=Path(args.audiocpp_bin) if args.audiocpp_bin else None,
@@ -554,7 +556,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     b.add_argument(
         "--ref",
-        help="the right answer for the audio: an .srt (e.g. YouTube's captions) or a .txt file",
+        help="the right answer for the audio: an .srt or .sbv (e.g. YouTube's captions) or a .txt",
     )
     b.add_argument(
         "--clip",

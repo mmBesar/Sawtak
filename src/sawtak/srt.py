@@ -34,8 +34,13 @@ def format_time(seconds: float) -> str:
     return f"{h:02}:{m:02}:{s:02},{ms:03}"
 
 
+# YouTube's own caption format (.sbv): `0:00:01.500,0:00:04.000` then the text.
+_SBV_TIME = re.compile(r"\s*(\d+:\d{2}:\d{2}\.\d+)\s*,\s*(\d+:\d{2}:\d{2}\.\d+)\s*")
+
+
 def parse(text: str) -> list[Cue]:
-    """Read SRT text. Tolerates blank lines, missing numbers and Windows line ends."""
+    """Read SRT text (or YouTube's .sbv). Tolerates blank lines, missing numbers and Windows
+    line ends."""
     cues: list[Cue] = []
     for block in re.split(r"\n\s*\n", text.replace("\r\n", "\n").strip()):
         lines = [ln for ln in block.split("\n") if ln.strip()]
@@ -44,6 +49,11 @@ def parse(text: str) -> list[Cue]:
                 left, right = line.split("-->", 1)
                 body = " ".join(ln.strip() for ln in lines[i + 1 :])
                 cues.append(Cue(parse_time(left), parse_time(right.split()[0]), body))
+                break
+            sbv = _SBV_TIME.fullmatch(line)
+            if sbv:
+                body = " ".join(ln.strip() for ln in lines[i + 1 :])
+                cues.append(Cue(parse_time(sbv.group(1)), parse_time(sbv.group(2)), body))
                 break
     return cues
 

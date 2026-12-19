@@ -361,3 +361,12 @@ def test_full_run_with_a_youtube_reference_and_a_clip(tmp_path, wav, fake_whispe
     assert "whisper-turbo-t2-b5" in report
     args = (tmp_path / "out" / "raw" / "Sample-A.whisper-turbo-t2-b5.args").read_text()
     assert "-bs 5" in args
+
+
+def test_a_youtube_sbv_reference_is_read_and_cut_to_the_clip(tmp_path):
+    ref = tmp_path / "yt.sbv"
+    ref.write_text(
+        "0:00:01.000,0:00:03.000\nداخل\n\n0:01:00.000,0:01:02.000\nخارج\n", encoding="utf-8"
+    )
+    refs = asrbench.load_refs([tmp_path / "a.wav"], None, ref, (0.0, 10.0))
+    assert refs == {"a": "داخل"}

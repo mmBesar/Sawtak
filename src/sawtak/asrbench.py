@@ -33,6 +33,12 @@ from .errors import SawtakError
 
 GIB = 1024**3
 
+
+def _say(message: str) -> None:
+    """Print at once, even when the output goes to a file (nohup ... > log)."""
+    print(message, flush=True)
+
+
 # A few terms from the channel. Whisper can take them as a "prompt" that nudges it
 # to spell these words the way you do. Used only when you pass --glossary.
 GLOSSARY = (
@@ -312,7 +318,7 @@ def run_bench(
     variants: list[Variant],
     out_dir: Path,
     timeout: float | None,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = _say,
     clip: tuple[float, float] | None = None,
 ) -> tuple[list[RunResult], dict[str, float]]:
     """Run every variant on every sample. Returns the results and each sample's length."""
@@ -579,14 +585,15 @@ def load_refs(
     clip: tuple[float, float] | None = None,
 ) -> dict[str, str]:
     """Corrected transcripts: --ref FILE (one audio file only), else <name>.ref.txt or
-    <name>.ref.srt next to the audio (or in ref_dir). With `clip`, an SRT is cut to the same
-    window as the audio; a plain text file cannot be cut, so it must already be that part."""
+    <name>.ref.srt (or .sbv, YouTube's format) next to the audio (or in ref_dir). With `clip`,
+    an SRT is cut to the same window as the audio; a plain text file cannot be cut, so it must
+    already be that part."""
     refs: dict[str, str] = {}
     for s in samples:
         folder = ref_dir or s.parent
         found = ref_file if ref_file else None
         if found is None:
-            for cand in (folder / f"{s.stem}.ref.txt", folder / f"{s.stem}.ref.srt"):
+            for cand in (folder / f"{s.stem}.ref{ext}" for ext in (".txt", ".srt", ".sbv")):
                 if cand.is_file():
                     found = cand
                     break
@@ -594,7 +601,8 @@ def load_refs(
             continue
         raw = found.read_bytes()
         text = srt_mod.decode(raw)
-        if found.suffix.lower() == ".srt":
+        if found.suffix.lower() in (".srt", ".sbv"):
+            text = srt_mod.format(srt_mod.parse(text))  # .sbv (YouTube) becomes plain SRT
             refs[s.stem] = srt_slice(text, *clip) if clip else srt_to_text(text)
         else:
             refs[s.stem] = text
@@ -618,7 +626,7 @@ def run(
     timeout: float | None,
     ref_dir: Path | None,
     only: str = "both",
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = _say,
     ref_file: Path | None = None,
     clip: tuple[float, float] | None = None,
     beams: list[int] | None = None,

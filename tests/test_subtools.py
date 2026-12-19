@@ -186,3 +186,13 @@ def test_an_arabic_srt_goes_to_translation_even_from_an_old_arabic_editor(served
 def test_language_detection():
     assert srt.is_arabic([srt.Cue(0, 1, "مرحبا Linux")])
     assert not srt.is_arabic([srt.Cue(0, 1, "Hello and مرحبا welcome everyone")])
+
+
+def test_youtube_sbv_files_are_read_like_srt():
+    sbv = "\ufeff0:00:00.399,0:00:02.159\nإصدار جديد\nمن توزيعة\n\n1:02:03.100,1:02:05.000\nآخر\n"
+    cues = srt.parse(sbv.lstrip("\ufeff"))
+    assert [(c.start, c.end, c.text) for c in cues] == [
+        (0.399, 2.159, "إصدار جديد من توزيعة"),
+        (3723.1, 3725.0, "آخر"),
+    ]
+    assert len(srt.clean_import(sbv.lstrip("\ufeff"))) == 2
