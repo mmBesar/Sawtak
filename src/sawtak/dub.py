@@ -176,6 +176,7 @@ def assemble(
     say=lambda _m: None,
     min_speed: float = 1.0,
     max_early: float = 0.0,
+    keep_pause: float = 1.5,
 ) -> Path:
     """Place every line at its time.
 
@@ -184,7 +185,9 @@ def assemble(
     - A line that comes out SHORT is slowed down (at most down to `min_speed`) to fill its slot.
     - A silence longer than a natural breath (0.35 s) is closed by starting the next line early,
       but never more than `max_early` seconds before its original time, so the dub stays close to
-      the speaker. max_early = 0 keeps every line at its exact start."""
+      the speaker. max_early = 0 keeps every line at its exact start.
+    - A pause that is already there in the ORIGINAL (longer than `keep_pause`: an intro, a jingle,
+      a demo with no talking) is deliberate and kept exactly: the line after it starts on time."""
     out = array.array("h", bytes(2 * int(total_seconds * RATE)))
     cursor, prev_end = 0.0, 0.0
     for x in lines:
@@ -203,7 +206,8 @@ def assemble(
         samples = read_wav(src)
         breath = min(max(x["start"] - prev_end, 0.0), 0.35)
         natural = cursor + breath
-        at = max(max(x["start"] - max_early, 0.0), min(natural, max(x["start"], cursor)))
+        early = 0.0 if x["start"] - prev_end > keep_pause else max_early
+        at = max(max(x["start"] - early, 0.0), min(natural, max(x["start"], cursor)))
         begin = int(at * RATE)
         if begin + len(samples) > len(out):
             out.extend(array.array("h", bytes(2 * (begin + len(samples) - len(out)))))
@@ -440,7 +444,7 @@ def run_dub(
         total = max(last, media_seconds(media)) + 0.5
         wav = assemble(
             lines, folder, total, settings.dub_max_speed, lambda m: store.log(job_id, m),
-            settings.dub_min_speed, settings.dub_max_early,
+            settings.dub_min_speed, settings.dub_max_early, settings.dub_keep_pause,
         )  # fmt: skip
         has_video = bool(media and media.is_file() and media.suffix.lower() in VIDEO_EXT)
         if has_video:

@@ -465,16 +465,16 @@ def test_fill_speed_only_slows_short_lines_and_never_below_the_limit():
 
 
 def test_lines_start_early_to_close_a_long_silence_but_not_too_early(tmp_path):
-    # line 1 speaks 1 s in a 6 s slot; line 2 is due at 8 s
-    lines = _lines(tmp_path, [1.0, 1.0], [0.0, 8.0], [6.0, 2.0])
+    # line 1 speaks 1 s in a 6 s slot; line 2 is due at 7 s (a 1 s pause in the original)
+    lines = _lines(tmp_path, [1.0, 1.0], [0.0, 7.0], [6.0, 2.0])
 
     def second_sound(max_early):
         data = dub.read_wav(dub.assemble(lines, tmp_path, 12.0, 1.3, max_early=max_early))
         assert next(i for i, v in enumerate(data) if v) == 0  # the first line is never moved
         return next(i for i in range(int(1.5 * dub.RATE), len(data)) if data[i]) / dub.RATE
 
-    assert second_sound(0.0) == pytest.approx(8.0, abs=0.05)  # exact: the old behaviour
-    assert second_sound(2.0) == pytest.approx(6.0, abs=0.05)  # 8 s minus the 2 s it may start early
+    assert second_sound(0.0) == pytest.approx(7.0, abs=0.05)  # exact: the old behaviour
+    assert second_sound(2.0) == pytest.approx(5.0, abs=0.05)  # 7 s minus the 2 s it may start early
 
 
 def test_a_line_never_starts_before_the_one_before_it_ends_and_keeps_a_breath(tmp_path):
@@ -504,3 +504,22 @@ def test_settings_have_safe_dub_fit_defaults():
     assert (s.dub_min_speed, s.dub_max_early) == (0.85, 2.0)
     bad = settings_mod.Settings(dub_min_speed=0.1, dub_max_early=99).clean()
     assert (bad.dub_min_speed, bad.dub_max_early) == (0.6, 6.0)
+
+
+def test_a_pause_in_the_original_such_as_an_intro_is_kept_exactly(tmp_path):
+    # 1 s spoken in a 2 s slot, then a 20 s intro with no talking, then the next line at 24 s
+    lines = _lines(tmp_path, [1.0, 1.0], [0.0, 24.0], [2.0, 2.0])
+
+    def second_sound(**kw):
+        data = dub.read_wav(dub.assemble(lines, tmp_path, 30.0, 1.3, max_early=2.0, **kw))
+        return next(i for i in range(int(1.5 * dub.RATE), len(data)) if data[i]) / dub.RATE
+
+    assert second_sound(keep_pause=1.5) == pytest.approx(24.0, abs=0.05)  # the intro is respected
+    assert second_sound(keep_pause=30.0) == pytest.approx(22.0, abs=0.05)  # old behaviour, off
+
+
+def test_keep_pause_setting_is_limited():
+    from sawtak import settings as settings_mod
+
+    assert settings_mod.Settings().dub_keep_pause == 1.5
+    assert settings_mod.Settings(dub_keep_pause=0).clean().dub_keep_pause == 0.5
