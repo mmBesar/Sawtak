@@ -150,6 +150,14 @@ def fit_speed(spoken: float, slot: float, limit: float) -> float:
     return min(spoken / slot, max(limit, 1.0))
 
 
+def fill_speed(spoken: float, slot: float, min_speed: float) -> float:
+    """How much slower to play a line that came out SHORTER than its slot, so the gap closes
+    (1.0 = unchanged, never below min_speed: a cloned voice stretched too far sounds odd)."""
+    if slot <= 0 or spoken >= slot or min_speed >= 1.0:
+        return 1.0
+    return max(spoken / slot, min_speed)
+
+
 def speed_up(src: Path, dst: Path, speed: float) -> None:
     run = subprocess.run(  # noqa: S603
         ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-filter:a", f"atempo={speed:.3f}",
@@ -161,30 +169,48 @@ def speed_up(src: Path, dst: Path, speed: float) -> None:
 
 
 def assemble(
-    lines: list[dict], folder: Path, total_seconds: float, limit: float, say=lambda _m: None
+    lines: list[dict],
+    folder: Path,
+    total_seconds: float,
+    limit: float,
+    say=lambda _m: None,
+    min_speed: float = 1.0,
+    max_early: float = 0.0,
 ) -> Path:
-    """Place every line at its time. A line that runs long pushes the next one a little later
-    (never earlier than its own time), so nothing is cut off and nothing talks over another."""
+    """Place every line at its time.
+
+    - A line that runs long is sped up (at most `limit`); if it still runs long it pushes the next
+      one a little later (never earlier than its own time), so nothing is cut off or overlaps.
+    - A line that comes out SHORT is slowed down (at most down to `min_speed`) to fill its slot.
+    - A silence longer than a natural breath (0.35 s) is closed by starting the next line early,
+      but never more than `max_early` seconds before its original time, so the dub stays close to
+      the speaker. max_early = 0 keeps every line at its exact start."""
     out = array.array("h", bytes(2 * int(total_seconds * RATE)))
-    cursor = 0.0
+    cursor, prev_end = 0.0, 0.0
     for x in lines:
         src = folder / "dub" / f"line_{x['n']}.wav"
         if not src.is_file():
             continue
         slot = max(x["slot"], 0.2)
-        speed = fit_speed(wav_seconds(src), slot, limit)
-        if speed > 1.02:
-            fast = src.with_suffix(".fast.wav")
-            speed_up(src, fast, speed)
-            src = fast
+        spoken = wav_seconds(src)
+        speed = fit_speed(spoken, slot, limit)
+        if speed == 1.0:
+            speed = fill_speed(spoken, slot, min_speed)
+        if speed > 1.02 or speed < 0.98:
+            changed = src.with_suffix(".fast.wav")
+            speed_up(src, changed, speed)
+            src = changed
         samples = read_wav(src)
-        at = max(x["start"], cursor)
+        breath = min(max(x["start"] - prev_end, 0.0), 0.35)
+        natural = cursor + breath
+        at = max(max(x["start"] - max_early, 0.0), min(natural, max(x["start"], cursor)))
         begin = int(at * RATE)
         if begin + len(samples) > len(out):
             out.extend(array.array("h", bytes(2 * (begin + len(samples) - len(out)))))
         for i, v in enumerate(samples):
             out[begin + i] = v
         cursor = at + len(samples) / RATE + 0.05
+        prev_end = x["start"] + slot
         if at - x["start"] > 1.0:
             say(f"line {x['n']} starts {at - x['start']:.1f}s late (the line before it ran long)")
     target = folder / "dub.en.wav"
@@ -412,8 +438,10 @@ def run_dub(
         media = folder / state["media"] if state.get("media") else None
         last = max(x["start"] + x["slot"] for x in lines)
         total = max(last, media_seconds(media)) + 0.5
-        wav = assemble(lines, folder, total, settings.dub_max_speed,
-                       lambda m: store.log(job_id, m))  # fmt: skip
+        wav = assemble(
+            lines, folder, total, settings.dub_max_speed, lambda m: store.log(job_id, m),
+            settings.dub_min_speed, settings.dub_max_early,
+        )  # fmt: skip
         has_video = bool(media and media.is_file() and media.suffix.lower() in VIDEO_EXT)
         if has_video:
             mux(media, wav, folder / "dub.mp4", settings.dub_background)

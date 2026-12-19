@@ -74,6 +74,8 @@ class Settings:
     dub_join: bool = True  # speak whole sentences (True) or one subtitle line at a time
     tts_batch: int = 4  # lines spoken together (faster, uses more RAM)
     dub_max_speed: float = 1.3  # a long line may be sped up at most this much
+    dub_min_speed: float = 0.85  # a short line may be slowed down to this speed to fill its slot
+    dub_max_early: float = 2.0  # seconds a line may start early to close a silence (0 = exact)
     dub_background: int = 0  # how loud the original sound stays under the dub, percent
     confirmed_models: list[str] = field(default_factory=list)  # unverified ones you accepted
     sub_style: dict = field(default_factory=lambda: dict(STYLE_DEFAULT))  # subtitle look
@@ -103,6 +105,8 @@ class Settings:
         self.whisper_prompt = bool(self.whisper_prompt)
         self.tts_batch = min(max(int(self.tts_batch), 1), 16)
         self.dub_max_speed = min(max(float(self.dub_max_speed), 1.0), 1.6)
+        self.dub_min_speed = min(max(float(self.dub_min_speed), 0.6), 1.0)
+        self.dub_max_early = min(max(float(self.dub_max_early), 0.0), 6.0)
         self.dub_background = min(max(int(self.dub_background), 0), 100)
         for name in ("tts_python", "tts_model", "voice_text"):
             setattr(self, name, str(getattr(self, name) or "").strip())

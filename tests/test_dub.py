@@ -427,3 +427,80 @@ def test_dub_an_english_srt_you_brought_has_no_video_and_gives_audio(ready):
     assert state["status"] == "done" and state["video"] is False, state
     assert (store.dir(job) / "dub.en.wav").is_file()
     assert not (store.dir(job) / "dub.mp4").exists()
+
+
+# ---- closing the silence when an English line is shorter than its slot ------------------------
+
+
+def _tone(path, seconds):
+    import wave
+
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(dub.RATE)
+        w.writeframes((b"\x10\x10") * int(seconds * dub.RATE))
+
+
+def _first_sound(wav_path):
+    data = dub.read_wav(wav_path)
+    return next((i for i, v in enumerate(data) if v), None) / dub.RATE
+
+
+def _lines(tmp_path, spoken_seconds, starts, slots):
+    (tmp_path / "dub").mkdir(exist_ok=True)
+    lines = []
+    for n, (sec, start, slot) in enumerate(zip(spoken_seconds, starts, slots, strict=True), 1):
+        _tone(tmp_path / "dub" / f"line_{n}.wav", sec)
+        lines.append({"n": n, "start": start, "slot": slot})
+    return lines
+
+
+def test_fill_speed_only_slows_short_lines_and_never_below_the_limit():
+    assert dub.fill_speed(2.0, 2.0, 0.85) == 1.0
+    assert dub.fill_speed(3.0, 2.0, 0.85) == 1.0  # a long line is not slowed
+    assert dub.fill_speed(1.8, 2.0, 0.85) == pytest.approx(0.9)
+    assert dub.fill_speed(0.5, 2.0, 0.85) == 0.85
+    assert dub.fill_speed(1.0, 2.0, 1.0) == 1.0  # 1.0 switches it off
+
+
+def test_lines_start_early_to_close_a_long_silence_but_not_too_early(tmp_path):
+    # line 1 speaks 1 s in a 6 s slot; line 2 is due at 8 s
+    lines = _lines(tmp_path, [1.0, 1.0], [0.0, 8.0], [6.0, 2.0])
+
+    def second_sound(max_early):
+        data = dub.read_wav(dub.assemble(lines, tmp_path, 12.0, 1.3, max_early=max_early))
+        assert next(i for i, v in enumerate(data) if v) == 0  # the first line is never moved
+        return next(i for i in range(int(1.5 * dub.RATE), len(data)) if data[i]) / dub.RATE
+
+    assert second_sound(0.0) == pytest.approx(8.0, abs=0.05)  # exact: the old behaviour
+    assert second_sound(2.0) == pytest.approx(6.0, abs=0.05)  # 8 s minus the 2 s it may start early
+
+
+def test_a_line_never_starts_before_the_one_before_it_ends_and_keeps_a_breath(tmp_path):
+    # a normal pause of 0.3 s between two lines that fit exactly: nothing moves
+    lines = _lines(tmp_path, [2.0, 2.0], [0.0, 2.3], [2.0, 2.0])
+    wav = dub.assemble(lines, tmp_path, 6.0, 1.3, max_early=2.0)
+    data = dub.read_wav(wav)
+    gap_start = int(2.0 * dub.RATE)
+    second = next(i for i in range(gap_start, len(data)) if data[i]) / dub.RATE
+    assert second == pytest.approx(2.3, abs=0.06)
+
+
+def test_short_lines_are_slowed_to_fill_their_slot(tmp_path):
+    import shutil
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not installed")
+    lines = _lines(tmp_path, [1.8], [0.0], [2.0])
+    dub.assemble(lines, tmp_path, 3.0, 1.3, min_speed=0.85)
+    assert dub.wav_seconds(tmp_path / "dub" / "line_1.fast.wav") == pytest.approx(2.0, abs=0.1)
+
+
+def test_settings_have_safe_dub_fit_defaults():
+    from sawtak import settings as settings_mod
+
+    s = settings_mod.Settings()
+    assert (s.dub_min_speed, s.dub_max_early) == (0.85, 2.0)
+    bad = settings_mod.Settings(dub_min_speed=0.1, dub_max_early=99).clean()
+    assert (bad.dub_min_speed, bad.dub_max_early) == (0.6, 6.0)
