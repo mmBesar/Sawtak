@@ -452,8 +452,13 @@ def _run_whisper(
 class Worker:
     """Runs jobs one after another in the background (the board does one thing at a time)."""
 
-    def __init__(self, store: JobStore, engines: Callable[[], Engines], translate=None, dub=None):
+    def __init__(
+        self, store: JobStore, engines: Callable[[], Engines], translate=None, dub=None, after=None
+    ):
         self.store = store
+        self._after = (
+            after  # callable(job_id, kind), called when a stage ended without being cancelled
+        )
         self._engines = engines
         self._translate = translate  # callable(job_id) for stage 2
         self._dub = dub  # callable(job_id) for stage 3
@@ -515,6 +520,11 @@ class Worker:
                     self.current = None
                 if was:
                     self._mark_cancelled(job_id, kind)
+            if not was and self._after:
+                try:
+                    self._after(job_id, kind)
+                except Exception as exc:  # noqa: BLE001 - a failed chain must never stop the worker
+                    self.store.log(job_id, f"auto-continue failed: {exc!r}")
 
     def _mark_cancelled(self, job_id: str, kind: str) -> None:
         note = "Cancelled by you."

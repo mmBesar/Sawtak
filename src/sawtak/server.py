@@ -110,7 +110,9 @@ class App:
         self.home = home
         self.store = JobStore(home)
         self.engines_getter = engines_getter
-        self.worker = Worker(self.store, engines_getter, self._translate_job, self._dub_job)
+        self.worker = Worker(
+            self.store, engines_getter, self._translate_job, self._dub_job, self._chain
+        )
         self.host, self.port = host, port
         self._fail_interrupted()
         threading.Thread(target=self._auto_clean_loop, daemon=True).start()
@@ -133,6 +135,37 @@ class App:
 
     def _dub_job(self, job_id: str) -> None:
         dub.run_dub(self.store, job_id, settings_mod.load(self.home), self.search_roots())
+
+    def _chain(self, job_id: str, kind: str) -> None:
+        """ "Continue by itself": when a stage ends well, queue the next one that has not run yet.
+        Off by default (a dub takes hours); a stage you cancelled never continues."""
+        mode = settings_mod.load(self.home).auto_continue
+        if mode == "off":
+            return
+        state = self.store.get(job_id)
+        if (
+            kind == "transcribe"
+            and state.get("status") == "done"
+            and not (state.get("en") or {}).get("status")
+        ):
+            translate.source_srt(self.store, job_id)
+            self.store.update(job_id, en={"status": "queued", "pct": 0, "note": "", "error": "",
+                                          "model": ""})  # fmt: skip
+            self.worker.submit(job_id, "translate")
+        elif (
+            kind == "translate"
+            and mode == "dub"
+            and (state.get("en") or {}).get("status") == "done"
+            and not (state.get("dub") or {}).get("status")
+        ):
+            if not dub.status(self.home, settings_mod.load(self.home), self.search_roots())[
+                "ready"
+            ]:
+                self.store.log(job_id, "auto-continue: the voice is not set up, so no dub")
+                return
+            self.store.update(job_id, dub={"status": "queued", "pct": 0, "note": "", "error": "",
+                                           "request": {"mode": "all", "lines": []}})  # fmt: skip
+            self.worker.submit(job_id, "dub")
 
     def _fail_interrupted(self) -> None:
         """A job that was running when the server stopped cannot be resumed: say so."""

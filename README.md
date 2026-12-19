@@ -37,6 +37,7 @@ Sawtak gets better with every video, because your corrections are kept for next 
 
 | What | Where | What it does |
 |---|---|---|
+| Continue by itself | Off | Starts the next stage when one ends (1 to 2, or all the way to the dub). It skips your review of the text, and the dub takes hours. Cancel any stage with its Cancel button. |
 | **Term dictionary** | `terms.txt` | Fixes words Whisper spells wrongly (`XT4 → EXT4`). When you edit a subtitle, the swaps you made are offered as rules (already-saved ones are not offered again). |
 | **Vocabulary** | `vocabulary.txt` | Technical names (Btrfs, systemd, KeePassXC…). Whisper gets them as a starting text, so it spells them right. Names in your saved rules are added automatically. |
 | **English glossary** | `glossary.txt` | `فيدورا = Fedora`. Sent to the translator for the terms that appear in the part it is translating. |
@@ -346,6 +347,7 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-19**: **Continue by itself** (Settings, off by default): when stage 1 ends well, stage 2 starts; with the "all stages" choice, stage 3 starts after it too (only if your voice is set up). You can cancel any stage; a cancelled or failed stage never continues, and a stage that already ran is never started again. Measured: the voice model loads in 4–6 s per dub, so a "warm" voice server would save almost nothing and was not built.
 - **2026-12-16 (editor)**: Subtitle tools (add, split, merge, delete, swap, re-time, shift, undo). SRT import for Arabic and English from other editors (encoding and tags handled, backup kept). Possible-missing-speech boxes from the loudness of the original, and red marks for lines Whisper was unsure of. Dropping an English SRT goes straight to the dub; an Arabic SRT straight to translation.
 - **2026-12-16**: Fixed 🎧 Listen again failing with "bad request: 'hint'" (one of the two ways it listens had no entry in the list of options). A test now runs the whole chain with only the whisper program faked.
 - **2026-12-12 (timing)**: Subtitles are timed from Whisper's per-word times (DTW) with the silence filter off. Found on a real video: with the filter on, every word after a jingle was about 4 s early (whisper.cpp reports word times of the audio with the silence cut out), and a sentence began where the one before it ended. New setting *Subtitle timing* (words / classic).
