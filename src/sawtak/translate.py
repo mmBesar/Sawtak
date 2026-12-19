@@ -508,7 +508,7 @@ def run_translate(
         store.log(
             job_id,
             f"--- translating {len(cues)} subtitles; free RAM {mem_available_mb()} MB; "
-            f"threads {settings.threads}; longest line {settings.max_chars}",
+            f"threads {settings.threads}; line {settings.max_chars} x {settings.lines_per_block}",
         )
 
         last = [started]
@@ -535,7 +535,12 @@ def run_translate(
                 return reply
 
             english, flagged = translate_cues(
-                cues, logged_chat, glossary, desc, max_chars=settings.max_chars, progress=progress
+                cues,
+                logged_chat,
+                glossary,
+                desc,
+                max_chars=settings.max_chars * settings.lines_per_block,
+                progress=progress,
             )
             (folder / "en.auto.srt").write_text(srt.format(english), encoding="utf-8")
             (folder / "en.flags.json").write_text(json.dumps(flagged), encoding="utf-8")

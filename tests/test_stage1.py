@@ -289,7 +289,7 @@ def test_job_uses_the_threads_and_the_split_from_settings(tmp_path, wav, engines
     from sawtak import settings
 
     store = JobStore(tmp_path / "home")
-    settings.save(store.home, {"threads": 2, "max_chars": 20})
+    settings.save(store.home, {"threads": 2, "max_chars": 20, "lines_per_block": 1})
     job_id = add_media(store, wav)
     run_job(store, job_id, engines)
     folder = store.dir(job_id)

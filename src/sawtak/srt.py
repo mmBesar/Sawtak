@@ -107,3 +107,12 @@ def is_arabic(cues: list[Cue]) -> bool:
             elif ch.isascii() and ch.isalpha():
                 latin += 1
     return arabic >= latin
+
+
+def laid_out(text: str, max_chars: int, lines: int) -> str:
+    """SRT text with every subtitle laid out on up to `lines` balanced lines (for downloads and
+    video editors). What is stored keeps one text per subtitle, so editing stays simple."""
+    from .subsplit import wrap
+
+    cues = [Cue(c.start, c.end, wrap(c.text, max_chars, lines)) for c in parse(text)]
+    return format(cues)

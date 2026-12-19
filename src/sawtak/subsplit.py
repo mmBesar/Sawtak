@@ -67,9 +67,23 @@ def split_text(text: str, max_chars: int) -> list[str]:
     return pieces
 
 
-def split_cue(cue: Cue, max_chars: int) -> list[Cue]:
-    """One subtitle in, one or more subtitles out, covering the same time span."""
-    pieces = split_text(cue.text, max_chars)
+def wrap(text: str, max_chars: int, lines: int = 2) -> str:
+    """Lay one subtitle out on up to `lines` lines of about `max_chars` characters each, cutting
+    where it reads best (after a comma or full stop, before a joining word) and keeping the
+    lines about equally long. A text that fits on one line stays on one line. More lines than
+    `lines` are used only when the text cannot fit otherwise."""
+    flat = " ".join(text.split())
+    words = flat.split()
+    if lines < 2 or len(flat) <= max_chars or len(words) < 2:
+        return flat
+    count = max(min(lines, len(words)), math.ceil(len(flat) / max_chars))
+    return "\n".join(_cut_into(words, min(count, len(words))))
+
+
+def split_cue(cue: Cue, max_chars: int, lines: int = 1) -> list[Cue]:
+    """One subtitle in, one or more subtitles out, covering the same time span. A subtitle may
+    hold up to `lines` lines of `max_chars` characters (they are laid out later, by `wrap`)."""
+    pieces = split_text(cue.text, max_chars * max(lines, 1))
     if len(pieces) == 1:
         return [Cue(cue.start, cue.end, pieces[0])]
     total = sum(len(p) for p in pieces) or 1

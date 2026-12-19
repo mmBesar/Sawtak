@@ -299,7 +299,9 @@ def run_job(
         cues, changes = [], {}
         for cue in srt.parse(raw.read_text(encoding="utf-8")):
             fixed, made = dictionary.apply(cue.text)
-            pieces = subsplit.split_cue(srt.Cue(cue.start, cue.end, fixed), settings.max_chars)
+            pieces = subsplit.split_cue(
+                srt.Cue(cue.start, cue.end, fixed), settings.max_chars, settings.lines_per_block
+            )
             for change in made:  # a fix belongs to the piece that now contains it
                 home = next((p for p in pieces if change.after in p.text), pieces[0])
                 n = len(cues) + pieces.index(home) + 1

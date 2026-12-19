@@ -818,8 +818,12 @@ def make_handler(app: App):
             # HTTP headers are Latin-only, so an Arabic name goes in the RFC 5987 form
             # (filename*=UTF-8''...), with a plain fallback for old browsers.
             plain = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("_") or "subtitles"
+            conf = settings_mod.load(app.home)
+            body = srt.laid_out(
+                srt.decode(src.read_bytes()), conf.max_chars, conf.lines_per_block
+            ).encode("utf-8")
             self._send(
-                200, src.read_bytes(), "application/x-subrip; charset=utf-8",
+                200, body, "application/x-subrip; charset=utf-8",
                 {"Content-Disposition": (
                     f'attachment; filename="{plain}.{lang}.srt"; '
                     f"filename*=UTF-8''{quote(stem + '.' + lang + '.srt')}"

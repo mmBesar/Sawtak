@@ -54,7 +54,8 @@ class Settings:
     auto_continue: str = (
         "off"  # after a stage ends: "off", "translate" (1 -> 2) or "dub" (1 -> 2 -> 3)
     )
-    max_chars: int = 42  # longest subtitle, in characters; longer ones are split
+    max_chars: int = 42  # longest LINE of a subtitle, in characters
+    lines_per_block: int = 2  # lines in one subtitle block; a longer text becomes more blocks
     model_dirs: list[str] = field(default_factory=list)  # folders to look for models in
     whisper_model: str = ""  # chosen speech model (path); empty = automatic
     vad_model: str = ""  # chosen voice-detection model; empty = automatic
@@ -85,6 +86,7 @@ class Settings:
         cpus = os.cpu_count() or 4
         self.threads = min(max(int(self.threads), 1), cpus)
         self.max_chars = min(max(int(self.max_chars), 20), 120)
+        self.lines_per_block = min(max(int(self.lines_per_block), 1), 3)
         self.beam_size = min(max(int(self.beam_size), 1), 10)
         if self.auto_continue not in ("off", "translate", "dub"):
             self.auto_continue = "off"

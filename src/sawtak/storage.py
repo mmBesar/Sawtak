@@ -18,6 +18,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import settings as settings_mod
+from . import srt
 from .errors import SawtakError
 from .jobs import JobStore
 
@@ -228,8 +230,14 @@ def bundle(store: JobStore, job_id: str) -> tuple[Path, list[str]]:
     if not parts:
         raise SawtakError("nothing to download yet")
     target = folder / "bundle.zip"
+    conf = settings_mod.load(store.home)
     with zipfile.ZipFile(target, "w") as z:
         for path, arcname in parts:
-            packed = zipfile.ZIP_DEFLATED if path.suffix == ".srt" else zipfile.ZIP_STORED
-            z.write(path, arcname, compress_type=packed)
+            if path.suffix == ".srt":  # laid out on balanced lines, as set in Settings
+                text = srt.laid_out(
+                    srt.decode(path.read_bytes()), conf.max_chars, conf.lines_per_block
+                )
+                z.writestr(arcname, text.encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
+            else:
+                z.write(path, arcname, compress_type=zipfile.ZIP_STORED)
     return target, [n for _, n in parts]

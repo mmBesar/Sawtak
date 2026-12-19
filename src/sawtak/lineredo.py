@@ -85,7 +85,11 @@ def translate_again(
         for (start, end), (first, last) in zip(spans, wanted, strict=True):
             lo, hi = max(0, first - 2), min(len(arabic), last + 3)
             english, _ = translate.translate_cues(
-                arabic[lo:hi], chat, glossary, description, max_chars=settings.max_chars
+                arabic[lo:hi],
+                chat,
+                glossary,
+                description,
+                max_chars=settings.max_chars * settings.lines_per_block,
             )
             a, b = arabic[first].start, arabic[last].end
             mine = [

@@ -196,3 +196,51 @@ def test_youtube_sbv_files_are_read_like_srt():
         (3723.1, 3725.0, "آخر"),
     ]
     assert len(srt.clean_import(sbv.lstrip("\ufeff"))) == 2
+
+
+# ---- two lines per block -----------------------------------------------------------
+
+
+def test_wrap_lays_out_balanced_lines_and_keeps_short_text_on_one():
+    from sawtak import subsplit
+
+    assert subsplit.wrap("جملة قصيرة", 42, 2) == "جملة قصيرة"
+    text = "هذا نص طويل جدا يحتاج إلى سطرين، لأن السطر الواحد لا يكفي لعرضه كاملا للمشاهد"
+    out = subsplit.wrap(text, 42, 2)
+    first, second = out.split("\n")
+    assert "،" in first  # cut right after the comma
+    assert abs(len(first) - len(second)) < 25
+    assert " ".join(out.split()) == text  # nothing lost
+    assert subsplit.wrap(text, 42, 1) == text  # one line per block: untouched
+
+
+def test_a_block_may_hold_two_lines_before_it_is_split_in_two_blocks():
+    from sawtak import subsplit
+    from sawtak.srt import Cue
+
+    words = " ".join(["كلمة"] * 14)  # about 69 characters
+    assert len(subsplit.split_cue(Cue(0, 6, words), 42, 1)) == 2  # one line per block
+    assert len(subsplit.split_cue(Cue(0, 6, words), 42, 2)) == 1  # fits on two lines
+    assert len(subsplit.split_cue(Cue(0, 6, " ".join(["كلمة"] * 40)), 42, 2)) >= 2
+
+
+def test_downloads_come_with_two_balanced_lines(tmp_path):
+    from sawtak.transcribe import Engines
+
+    store = JobStore(tmp_path)
+    job = store.create("a.mp3")["id"]
+    long = "هذا نص طويل جدا يحتاج إلى سطرين، لأن السطر الواحد لا يكفي لعرضه كاملا للمشاهد"
+    (store.dir(job) / "ar.auto.srt").write_text(
+        f"1\n00:00:00,000 --> 00:00:05,000\n{long}\n", encoding="utf-8"
+    )
+    store.update(job, status="done")
+    server, base, _ = start_in_thread(tmp_path, lambda: Engines(tmp_path / "none"))
+    try:
+        with urllib.request.urlopen(f"{base}/api/jobs/{job}/srt?lang=ar") as r:
+            body = r.read().decode("utf-8")
+        block = body.strip().split("\n")
+        assert len(block) == 4  # number, time, and TWO text lines
+        assert "،" in block[2]  # the first line ends at the comma
+        assert len(srt.parse(body)) == 1  # still one block with the same timing
+    finally:
+        server.shutdown()
