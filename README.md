@@ -331,7 +331,7 @@ against the model page at download time) is still there for people who want it; 
 | `sawtak transcribe FILE` | Stage 1 from the terminal: `FILE.ar.srt`. |
 | `sawtak translate FILE.ar.srt [--description …]` | Stage 2 from the terminal. |
 | `sawtak doctor` | CPU, RAM, disk, ffmpeg and plain-language findings (offline). |
-| `sawtak asr-bench AUDIO…` | Compare speech engines on your own audio: speed, RAM, word differences. Give it the right answer (`--ref captions.srt`, or YouTube's `.sbv`), a part to test (`--clip 2:00,3:00`), several models (`--whisper-model` repeated) and beam sizes (`--beams 1,5`): it scores word errors and how the lines break and are punctuated. |
+| `sawtak asr-bench AUDIO…` | Compare speech engines on your own audio: speed, RAM, word differences. Give it the right answer (`--ref captions.srt`, or YouTube's `.sbv`), a part to test (`--clip 2:00,3:00`), several models (`--whisper-model` repeated) and beam sizes (`--beams 1,5`) and your own vocabulary hint (`--vocab-prompt`): it scores word errors and punctuation. `--rescore FOLDER --ref other.srt` scores an earlier run against a second answer key without running anything again. |
 | `sawtak models scan / list / check / fetch / status / export / import` | Model store tools. |
 | `sawtak setup / start / stop / restart / status / service` | The portable folder. |
 
@@ -347,6 +347,7 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-19 (bench 3)**: first real result (2.5 min of a video, scored against YouTube's captions): beam size 5 cut word errors by about 4–5 points for both turbo and the full large-v3 at almost no cost for turbo; the full large-v3 (5-bit file) was not better than turbo and 2.4× slower. `asr-bench` got `--vocab-prompt` (run with your own hint, as Sawtak does) and `--rescore` (score saved transcripts against another answer key). The line-break columns were removed from the report (they compared different things); punctuation per 100 words stays.
 - **2026-12-19 (bench 2)**: `asr-bench` reads YouTube's `.sbv` captions directly (the subtitle editor's import does too), prints its progress at once even when run with `nohup … > log`, and finds the whisper program in the portable folder of the `--config` in use.
 - **2026-12-19 (bench)**: `sawtak asr-bench` can score against a right answer such as YouTube's captions (`--ref`), test only a part (`--clip`), compare several Whisper models and beam sizes in one run, and report line breaks, commas and stops next to the reference. First step of the transcription-quality work (see the plan: measure, then punctuation and polish with the local LLM, then line splitting).
 - **2026-12-19**: **Continue by itself** (Settings, off by default): when stage 1 ends well, stage 2 starts; with the "all stages" choice, stage 3 starts after it too (only if your voice is set up). You can cancel any stage; a cancelled or failed stage never continues, and a stage that already ran is never started again. Measured: the voice model loads in 4–6 s per dub, so a "warm" voice server would save almost nothing and was not built.

@@ -357,7 +357,7 @@ def test_full_run_with_a_youtube_reference_and_a_clip(tmp_path, wav, fake_whispe
         tmp_path, wav, fake_whisper, fake_audiocpp, ref_file=ref, clip=(0.0, 5.0), beams=[5]
     ).read_text(encoding="utf-8")
     assert "Accuracy against your corrected text" in report
-    assert "How the subtitles read" in report and "**reference**" in report
+    assert "Punctuation (per 100 words)" in report and "**reference**" in report
     assert "whisper-turbo-t2-b5" in report
     args = (tmp_path / "out" / "raw" / "Sample-A.whisper-turbo-t2-b5.args").read_text()
     assert "-bs 5" in args
@@ -370,3 +370,26 @@ def test_a_youtube_sbv_reference_is_read_and_cut_to_the_clip(tmp_path):
     )
     refs = asrbench.load_refs([tmp_path / "a.wav"], None, ref, (0.0, 10.0))
     assert refs == {"a": "داخل"}
+
+
+def test_vocabulary_prompt_adds_a_variant(tmp_path, wav, fake_whisper, fake_audiocpp):
+    report = run_all(
+        tmp_path, wav, fake_whisper, fake_audiocpp, vocab_text="Names: Fedora, Btrfs."
+    ).read_text(encoding="utf-8")
+    assert "whisper-turbo-t2+vocab" in report
+    args = (tmp_path / "out" / "raw" / "Sample-A.whisper-turbo-t2+vocab.args").read_text()
+    assert "--prompt" in args
+
+
+def test_rescore_uses_the_saved_runs_and_another_answer_key(
+    tmp_path, wav, fake_whisper, fake_audiocpp
+):
+    run_all(tmp_path, wav, fake_whisper, fake_audiocpp)
+    key = tmp_path / "mine.srt"
+    key.write_text("1\n00:00:00,000 --> 00:00:04,000\nدوكر\n", encoding="utf-8")
+    target = asrbench.rescore(tmp_path / "out", key, None, log=lambda _: None)
+    text = target.read_text(encoding="utf-8")
+    assert target.name == "report-mine.md"
+    assert "Accuracy against your corrected text" in text and "Punctuation" in text
+    with pytest.raises(SawtakError):
+        asrbench.rescore(tmp_path / "nowhere", key)

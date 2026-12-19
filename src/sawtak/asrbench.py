@@ -453,25 +453,17 @@ def render_report(
 
         rows = []
         for sample in dict.fromkeys(r.sample for r in scored):
-            ref = refs[sample]
-            sh = shape(ref)
-            rows.append([sample, "**reference**", "-", "-", f"{sh['commas']:.1f}",
-                         f"{sh['stops']:.1f}", f"{sh['avg_line']:.0f}",
-                         f"{sh['too_long']:.0%}"])  # fmt: skip
+            sh = shape(refs[sample])
+            rows.append([sample, "**reference**", f"{sh['commas']:.1f}", f"{sh['stops']:.1f}"])
             for r in (x for x in scored if x.sample == sample):
-                rec, prec = break_scores(ref, r.text)
                 sh = shape(r.text)
-                rows.append([sample, r.variant, f"{rec:.0%}", f"{prec:.0%}",
-                             f"{sh['commas']:.1f}", f"{sh['stops']:.1f}",
-                             f"{sh['avg_line']:.0f}", f"{sh['too_long']:.0%}"])  # fmt: skip
+                rows.append([sample, r.variant, f"{sh['commas']:.1f}", f"{sh['stops']:.1f}"])
         if rows:
-            out += ["## How the subtitles read (against the reference)", "",
-                    "Breaks found = share of the reference's line breaks that the engine also "
-                    "made; Breaks right = share of the engine's breaks that the reference also "
-                    "has. Commas / stops are per 100 words (the reference row shows what is "
-                    "normal for it). Long = share of lines over 42 characters.", "",
-                    _table(["Sample", "Engine", "Breaks found", "Breaks right", "Commas",
-                            "Stops", "Avg line", "Long"], rows), ""]  # fmt: skip
+            out += ["## Punctuation (per 100 words)", "",
+                    "Commas and full stops / question marks in the text. The reference row is "
+                    "what the answer key itself has. (Line breaks are not scored yet: the "
+                    "raw whisper lines and a caption block are not the same thing.)", "",
+                    _table(["Sample", "Engine", "Commas", "Stops"], rows), ""]  # fmt: skip
 
     for sample in durations:
         runs = [r for r in ok if r.sample == sample]
@@ -627,6 +619,7 @@ def run(
     ref_dir: Path | None,
     only: str = "both",
     log: Callable[[str], None] = _say,
+    vocab_text: str = "",
     ref_file: Path | None = None,
     clip: tuple[float, float] | None = None,
     beams: list[int] | None = None,
@@ -656,6 +649,8 @@ def run(
         cleo = gguf.parent if gguf else None
 
     prompts = [("", "")] + ([("+glossary", GLOSSARY)] if glossary else [])
+    if vocab_text:  # the hint Sawtak itself gives Whisper (your vocabulary list)
+        prompts.append(("+vocab", vocab_text))
     variants: list[Variant] = []
     if only == "qwencleo":
         pass  # whisper was not asked for
@@ -690,3 +685,25 @@ def run(
         json.dumps([asdict(r) for r in results], ensure_ascii=False, indent=2), encoding="utf-8"
     )
     return out_dir / "report.md"
+
+
+def rescore(
+    out_dir: Path,
+    ref_file: Path,
+    clip: tuple[float, float] | None = None,
+    log: Callable[[str], None] = _say,
+) -> Path:
+    """Score the transcripts of an earlier run against ANOTHER answer key, without running
+    any engine again. Writes report-<name of the key>.md next to the first report."""
+    results_file = out_dir / "results.json"
+    if not results_file.is_file():
+        raise SawtakError(f"no results.json in {out_dir}: run asr-bench first")
+    data = json.loads(results_file.read_text(encoding="utf-8"))
+    results = [RunResult(**row) for row in data]
+    durations = {r.sample: r.audio_seconds for r in results}
+    refs = load_refs([Path(f"{name}.wav") for name in durations], None, ref_file, clip)
+    report = render_report(results, durations, refs, machine_summary())
+    target = out_dir / f"report-{ref_file.stem}.md"
+    target.write_text(report, encoding="utf-8")
+    log(f"scored {len(results)} earlier runs against {ref_file.name}")
+    return target

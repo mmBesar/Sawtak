@@ -34,6 +34,7 @@ from . import (
     runlog,
     server,
     transcribe,
+    vocab,
 )
 from . import config as config_mod
 from . import settings as settings_mod
@@ -235,6 +236,20 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 
 def cmd_asr_bench(args: argparse.Namespace) -> int:
+    clip = asrbench.parse_clip(args.clip) if args.clip else None
+    if args.rescore:
+        if not args.ref:
+            raise SawtakError("--rescore needs --ref (the answer key to score against)")
+        report = asrbench.rescore(Path(args.rescore), Path(args.ref), clip)
+        print(f"\nReport written to {report}")
+        return 0
+    if not args.audio:
+        raise SawtakError("give at least one audio or video file (or --rescore FOLDER)")
+    vocab_text = ""
+    if args.vocab_prompt:
+        vocab_text = vocab.prompt(default_home())
+        if not vocab_text:
+            raise SawtakError("--vocab-prompt: your vocabulary list is empty")
     report = asrbench.run(
         [Path(a) for a in args.audio],
         Path(args.out),
@@ -253,8 +268,9 @@ def cmd_asr_bench(args: argparse.Namespace) -> int:
         timeout=args.timeout,
         ref_dir=Path(args.ref_dir) if args.ref_dir else None,
         only=args.only,
+        vocab_text=vocab_text,
         ref_file=Path(args.ref) if args.ref else None,
-        clip=asrbench.parse_clip(args.clip) if args.clip else None,
+        clip=clip,
         beams=[int(b) for b in args.beams.split(",")] if args.beams else None,
     )
     print(f"\nReport written to {report}")
@@ -539,7 +555,7 @@ def build_parser() -> argparse.ArgumentParser:
         "asr-bench",
         help="compare speech engines (whisper.cpp, QwenCleo via audio.cpp) on your audio",
     )
-    b.add_argument("audio", nargs="+", help="audio or video files to transcribe")
+    b.add_argument("audio", nargs="*", help="audio or video files to transcribe")
     b.add_argument("--out", default="asr-bench-out", help="folder for the report and raw outputs")
     b.add_argument(
         "--search",
@@ -563,6 +579,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="only use this part of the audio, START,LENGTH (seconds or mm:ss), e.g. 2:00,3:00",
     )
     b.add_argument("--beams", help="whisper beam sizes to try, e.g. 1,5")
+    b.add_argument(
+        "--vocab-prompt",
+        action="store_true",
+        help="also run whisper with your vocabulary list as its hint (what Sawtak does)",
+    )
+    b.add_argument(
+        "--rescore",
+        metavar="FOLDER",
+        help="score an earlier run's transcripts against another --ref, without running anything",
+    )
     b.add_argument("--audiocpp-bin", help="path to audiocpp_cli")
     b.add_argument("--qwencleo-dir", help="folder that contains qwencleo-asr-q8_0.gguf")
     b.add_argument("--threads", default="8", help="whisper thread counts to try, e.g. 8 or 4,8,12")
