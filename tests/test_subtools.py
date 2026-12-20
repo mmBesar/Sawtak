@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from sawtak import srt
+from sawtak import srt, subsplit
 from sawtak.jobs import JobStore
 from sawtak.server import start_in_thread
 
@@ -244,3 +244,38 @@ def test_downloads_come_with_two_balanced_lines(tmp_path):
         assert len(srt.parse(body)) == 1  # still one block with the same timing
     finally:
         server.shutdown()
+
+
+def test_a_long_line_is_cut_where_the_speaker_paused_and_pieces_start_with_their_words():
+    # 12 words; the speaker stops for a second after the 7th. Cutting by length alone would cut
+    # after the 6th word, in the middle of the phrase.
+    text = "اليوم هنتكلم عن الإصدار الجديد من لينكس وبعد كده هنجرب التحديث عمليا"
+    words = text.split()
+    times = [0.0 + 0.4 * i for i in range(7)] + [3.8 + 0.4 * i for i in range(len(words) - 7)]
+    cue = subsplit.Cue(0.1, 7.0, text)
+    out = subsplit.split_cue(cue, 40, times=times)
+    assert len(out) == 2
+    assert out[0].text.split()[-1] == "لينكس" and out[1].text.split()[0] == "وبعد"
+    assert abs(out[1].start - (times[7] - subsplit.LEAD)) < 0.01  # starts with its first word
+    assert out[0].end <= out[1].start and out[-1].end == 7.0
+
+
+def test_a_line_never_ends_on_a_word_that_cannot_end_it():
+    # Cutting in the middle would end the first line on "في"; the cut moves to a better place.
+    text = "الإصدار الجديد من النظام بيشتغل أحسن بكتير في الأجهزة القديمة والحديثة"
+    pieces = subsplit.split_text(text, 38)
+    assert all(p.split()[-1] not in {"في", "من", "لكن", "على"} for p in pieces)
+    assert " ".join(pieces) == text  # nothing lost
+
+
+def test_no_piece_is_a_single_stray_word():
+    text = "هنشرح الموضوع ده بالتفصيل النهاردة إن شاء الله"
+    for p in subsplit.split_text(text, 30):
+        assert len(p.split()) >= 2
+
+
+def test_pauses_are_measured_against_how_fast_the_speaker_talks():
+    words = ["كلمة"] * 5
+    times = [0.0, 0.4, 0.8, 2.4, 2.8]  # a pause before the 4th word only
+    gaps = subsplit.pauses(words, times)
+    assert gaps[3] > 0.8 and max(gaps[1], gaps[2], gaps[4]) < 0.05

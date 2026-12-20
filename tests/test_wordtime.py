@@ -134,3 +134,27 @@ def test_classic_can_be_chosen(tmp_path):
     state, _, folder = _run(tmp_path, knows_dtw=True, timing="classic")
     assert "--dtw" not in (folder / "ar.raw.args").read_text()
     assert state["models"]["timing"] == "classic"
+
+
+def _words_seg(a, b, text, starts):
+    toks = [{"text": "[_BEG_]", "t_dtw": -1}]
+    for i, (w, t) in enumerate(zip(text.split(), starts, strict=True)):
+        toks.append({"text": ("" if i == 0 else " ") + w, "t_dtw": int(t * 100)})
+    return {
+        "offsets": {"from": int(a * 1000), "to": int(b * 1000)},
+        "text": " " + text,
+        "tokens": toks,
+    }
+
+
+def test_the_start_of_every_word_is_kept_when_the_words_match_the_text(tmp_path):
+    path = _write(tmp_path, [_words_seg(1.0, 3.0, "one two three", [1.2, 1.9, 2.5])])
+    cues, starts = wordtime.cues_with_words(path)
+    assert len(cues) == 1 and starts == [[1.2, 1.9, 2.5]]
+
+
+def test_word_times_are_dropped_when_the_tokens_do_not_spell_the_text(tmp_path):
+    seg = _words_seg(1.0, 3.0, "one two three", [1.2, 1.9, 2.5])
+    seg["tokens"][2]["text"] = " tw"  # a token that is not the word of the text
+    cues, starts = wordtime.cues_with_words(_write(tmp_path, [seg]))
+    assert len(cues) == 1 and starts == [None]  # the sentence keeps its times, no word times

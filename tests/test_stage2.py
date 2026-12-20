@@ -392,3 +392,18 @@ def test_names_and_numbers_are_checked_in_line_mode_too():
         cues, lambda p: "1: peace be upon you, I am here\n2: the video is sponsored", [], ""
     )
     assert 2 in flagged
+
+
+def test_split_marks_give_hints_only_when_usable():
+    assert translate.split_marks("one two | three four five", 2) == ("one two three four five", [2])
+    assert translate.split_marks("one two three", 2) == ("one two three", None)
+    assert translate.split_marks("one | | two", 3) == ("one two", None)
+    assert translate.split_marks("a b | c | d", 2)[1] is None
+
+
+def test_lay_over_follows_the_models_marks():
+    cues = [srt.Cue(0, 2, "واحد اتنين تلاتة"), srt.Cue(2, 4, "اربعة خمسة ستة")]
+    plain = translate.lay_over(cues, "one two three four five six")
+    marked = translate.lay_over(cues, "one two three four five six", hints=[2])
+    assert plain == ["one two three", "four five six"]
+    assert marked[0].split()[:2] == ["one", "two"] and len(marked[0].split()) <= 3

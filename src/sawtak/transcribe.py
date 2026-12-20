@@ -265,14 +265,24 @@ def run_job(
         raw = folder / "ar.raw.srt"
         if not raw.is_file():
             raise SawtakError("Whisper finished but wrote no subtitles")
+        word_map: dict[
+            tuple[int, int], list[float]
+        ] = {}  # (start ms, end ms) -> start of each word
         if dtw and (folder / "ar.raw.json").is_file():  # times from the words, not the sentences
             (folder / "ar.conf.json").write_text(
                 json.dumps(wordtime.confidences(folder / "ar.raw.json")), encoding="utf-8"
             )  # how sure Whisper was of each sentence (the editor marks the shaky ones)
-            by_word = wordtime.cues_from_json(folder / "ar.raw.json")
+            by_word, word_starts = wordtime.cues_with_words(folder / "ar.raw.json")
             if by_word:
                 raw.write_text(srt.format(by_word), encoding="utf-8")
                 store.log(job_id, f"timing from word times: {len(by_word)} subtitles")
+                for c, starts in zip(by_word, word_starts, strict=True):
+                    if starts:
+                        word_map[(round(c.start * 1000), round(c.end * 1000))] = starts
+                store.log(
+                    job_id,
+                    f"word times for cutting lines: {len(word_map)} of {len(by_word)} subtitles",
+                )
         store.step(job_id, "transcribe", status="done", pct=100, note="")
 
         # 2b. listen again where Whisper skipped words ---------------------------
@@ -299,8 +309,14 @@ def run_job(
         cues, changes = [], {}
         for cue in srt.parse(raw.read_text(encoding="utf-8")):
             fixed, made = dictionary.apply(cue.text)
+            starts = word_map.get((round(cue.start * 1000), round(cue.end * 1000)))
+            if starts and len(starts) != len(fixed.split()):
+                starts = None  # a fix changed the number of words: the times no longer fit
             pieces = subsplit.split_cue(
-                srt.Cue(cue.start, cue.end, fixed), settings.max_chars, settings.lines_per_block
+                srt.Cue(cue.start, cue.end, fixed),
+                settings.max_chars,
+                settings.lines_per_block,
+                times=starts,
             )
             for change in made:  # a fix belongs to the piece that now contains it
                 home = next((p for p in pieces if change.after in p.text), pieces[0])

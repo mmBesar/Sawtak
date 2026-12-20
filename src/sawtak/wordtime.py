@@ -58,10 +58,40 @@ def supports(whisper_bin: Path) -> bool:
     return "--dtw" in (out.stdout + out.stderr)
 
 
-def cues_from_json(path: Path) -> list[Cue]:
+def _words(tokens: list[dict]) -> tuple[list[str], list[float]]:
+    """The words of a sentence and the time each one starts, from Whisper's tokens (a word is
+    the tokens up to the next one that starts with a space)."""
+    words: list[str] = []
+    times: list[float] = []
+    fresh = True
+    for t in tokens:
+        text = str(t.get("text", ""))
+        if text.startswith("[_"):
+            continue
+        if text.startswith(" "):
+            fresh = True
+        piece = text.strip()
+        if not piece:
+            continue
+        stamp = t.get("t_dtw", -1)
+        if fresh or not words:
+            words.append(piece)
+            times.append(stamp / 100 if stamp >= 0 else -1.0)
+            fresh = False
+        else:
+            words[-1] += piece
+            if times[-1] < 0 <= stamp:
+                times[-1] = stamp / 100
+    return words, times
+
+
+def cues_with_words(path: Path) -> tuple[list[Cue], list[list[float] | None]]:
     """Subtitles from whisper-cli's full JSON (-ojf): the start of a sentence is its first word,
     the end is its last word (never stretched over a pause). A sentence whose word times are
-    missing or do not fit its own span keeps Whisper's sentence times."""
+    missing or do not fit its own span keeps Whisper's sentence times.
+
+    Also, for every subtitle, the start time of each of its words (None when they cannot be
+    trusted: then the words of the text and of the tokens do not match)."""
     data = json.loads(path.read_text(encoding="utf-8"))
     parts = []
     for seg in data.get("transcription", []):
@@ -70,16 +100,23 @@ def cues_from_json(path: Path) -> list[Cue]:
             continue
         a = seg["offsets"]["from"] / 1000
         b = seg["offsets"]["to"] / 1000
+        tokens = seg.get("tokens", [])
         times = [
             t["t_dtw"] / 100
-            for t in seg.get("tokens", [])
+            for t in tokens
             if not str(t.get("text", "")).startswith("[_") and t.get("t_dtw", -1) >= 0
         ]
         if times and not (a - 1.0 <= times[0] <= b + 0.5):
             times = []  # the word times do not fit this sentence: do not trust them
-        parts.append((text, a, b, times))
+        words, starts = _words(tokens) if times else ([], [])
+        if not words or words != text.split() or min(starts) < 0:
+            starts = None  # the words of the tokens are not the words of the text
+        else:
+            starts = [max(x, starts[max(i - 1, 0)]) for i, x in enumerate(starts)]  # never back
+        parts.append((text, a, b, times, starts))
     cues: list[Cue] = []
-    for i, (text, a, b, times) in enumerate(parts):
+    word_times: list[list[float] | None] = []
+    for i, (text, a, b, times, starts) in enumerate(parts):
         if not times:
             start, end = a, b
         else:
@@ -91,7 +128,13 @@ def cues_from_json(path: Path) -> list[Cue]:
         if cues:
             start = max(start, cues[-1].end) if cues[-1].end < end - 0.1 else start
         cues.append(Cue(round(start, 3), round(max(end, start + 0.1), 3), text))
-    return cues
+        word_times.append(starts)
+    return cues, word_times
+
+
+def cues_from_json(path: Path) -> list[Cue]:
+    """Subtitles with exact times from Whisper's per-word times (see `cues_with_words`)."""
+    return cues_with_words(path)[0]
 
 
 def confidences(path: Path) -> list[list[float]]:

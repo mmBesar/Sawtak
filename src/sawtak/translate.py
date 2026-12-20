@@ -475,6 +475,17 @@ def build_passage_prompt(
         "only that, goes into the English of the same item.",
         "- Write fluent English with the punctuation a person would use: full stops and "
         "commas where they belong.",
+        *(
+            [
+                "- A | inside an item separates the lines of the original subtitle. Put a | in "
+                "your English at the place where each of those lines ends: exactly as many | as "
+                "in the Arabic, in the same order, so the English can be shown at the same time "
+                "as the Arabic. Never put a | at the start or the end of an item, and never "
+                "leave out words to make a | fit."
+            ]
+            if "|" in text
+            else []
+        ),
         *_R_COMMANDS,
         *_R_TERMS,
         *_R_NUMBERS,
@@ -499,6 +510,21 @@ def build_passage_prompt(
         + "\n".join(f"{n}: {t}" for n, t in zip(numbers, items, strict=True))
     )
     return "\n".join(parts)
+
+
+def split_marks(english: str, lines: int) -> tuple[str, list[int] | None]:
+    """The English of a passage without the | marks, and where the model put them (the number of
+    words before each of the `lines - 1` marks). No hints when the marks are not usable: a wrong
+    number of them, or a line with nothing in it."""
+    parts = [p.strip() for p in english.split("|")]
+    clean = " ".join(p for p in parts if p)
+    if lines < 2 or len(parts) != lines or not all(parts):
+        return clean, None
+    hints, total = [], 0
+    for p in parts[:-1]:
+        total += len(p.split())
+        hints.append(total)
+    return clean, hints
 
 
 def _norm(word: str) -> str:
@@ -540,11 +566,12 @@ def _cut_score(words: list[str], c: int) -> float:
     return score
 
 
-def lay_over(cues: list[srt.Cue], english: str) -> list[str]:
+def lay_over(cues: list[srt.Cue], english: str, hints: list[int] | None = None) -> list[str]:
     """Cut one English passage into one piece per Arabic line, so every piece starts about when
     its Arabic line is spoken. Cuts follow how many Arabic words each line has, are pulled to
     the nearest natural place (a comma, a full stop), and a Latin name or number in an Arabic
-    line keeps the English word for it inside that line's piece."""
+    line keeps the English word for it inside that line's piece. `hints` (where the model said
+    each Arabic line ends) replace the Arabic proportions when they are given."""
     words = english.split()
     k, m = len(cues), len(words)
     if k == 1 or m == 0:
@@ -571,8 +598,10 @@ def lay_over(cues: list[srt.Cue], english: str) -> list[str]:
     cut = [0] * (k + 1)
     cut[k] = m
     one = 1 if m >= k else 0
+    use = hints if hints and len(hints) == k - 1 else None
+    pull = 2.0 if use else 0.8  # how strongly a cut is kept near where it was aimed
     for j in range(1, k):
-        target = round(m * sum(weights[:j]) / total)
+        target = use[j - 1] if use else round(m * sum(weights[:j]) / total)
         floor, ceil = cut[j - 1] + one, m - (k - j) * one
         lo, hi = max(floor, lo_a[j]), min(ceil, hi_a[j])  # what the names and numbers allow
         if lo > hi:  # they disagree with each other: follow the Arabic length alone
@@ -584,7 +613,7 @@ def lay_over(cues: list[srt.Cue], english: str) -> list[str]:
         pick = max(
             range(lo, hi + 1),
             key=lambda c, t=target: (
-                (_cut_score(words, c) if 0 < c < m else 0) - 0.8 * abs(c - t),
+                (_cut_score(words, c) if 0 < c < m else 0) - pull * abs(c - t),
                 -abs(c - t),
             ),
         )
@@ -602,36 +631,55 @@ def _translate_sentences(
 ) -> tuple[list[srt.Cue], list[int]]:
     groups = passages(cues)
     texts = [" ".join(cues[i].text for i in g) for g in groups]
+    marked = [" | ".join(cues[i].text for i in g) for g in groups]  # | = where a line ends
     english: dict[int, str] = {}
+    hints: dict[int, list[int] | None] = {}
     flagged: list[int] = []
+
+    def ask(idx: list[int]) -> tuple[dict[int, str], dict[int, list[int] | None]]:
+        nums = [i + 1 for i in idx]
+        reply = parse_reply(
+            chat(
+                build_passage_prompt(
+                    [marked[i] for i in idx],
+                    nums,
+                    glossary,
+                    description,
+                    [
+                        (texts[i], english[i + 1])
+                        for i in range(max(0, idx[0] - 2), idx[0])
+                        if i + 1 in english
+                    ],
+                    texts[idx[-1] + 1 : idx[-1] + 2],
+                )
+            ),
+            nums,
+        )
+        found: dict[int, list[int] | None] = {}
+        for n in list(reply):
+            reply[n], found[n] = split_marks(reply[n], len(groups[n - 1]))
+        return reply, found
+
     done, p = 0, 0
     while p < len(groups):
         q, words = p, 0
         while q < len(groups) and (q == p or words + len(texts[q].split()) <= BATCH_WORDS):
             words += len(texts[q].split())
             q += 1
-        numbers = list(range(p + 1, q + 1))
-        items = texts[p:q]
-        context = [(texts[i], english[i + 1]) for i in range(max(0, p - 2), p) if i + 1 in english]
-        ahead = texts[q : q + 1]
-        got = parse_reply(
-            chat(build_passage_prompt(items, numbers, glossary, description, context, ahead)),
-            numbers,
-        )
-        for n, ar in zip(numbers, items, strict=True):
+        got, found = ask(list(range(p, q)))
+        for n in range(p + 1, q + 1):
+            ar = texts[n - 1]
             if n not in got or _bad_passage(got[n], ar):  # one more try, this passage alone
-                alone = parse_reply(
-                    chat(build_passage_prompt([ar], [n], glossary, description)), [n]
-                )
+                alone, again = ask([n - 1])
                 if n in alone and (n not in got or not _bad_passage(alone[n], ar)):
-                    got[n] = alone[n]
+                    got[n], found[n] = alone[n], again[n]
                 elif n not in got:
-                    got[n] = alone.get(n, "")
+                    got[n], found[n] = alone.get(n, ""), again.get(n)
             if not got.get(n) or _bad_passage(got[n], ar):
                 flagged += [i + 1 for i in groups[n - 1]]  # a human must look at this passage
                 if _ARABIC.search(got.get(n, "")):
                     got[n] = ""
-            english[n] = got[n]
+            english[n], hints[n] = got[n], found.get(n)
         done += sum(len(g) for g in groups[p:q])
         if progress:
             progress(min(done, len(cues)), len(cues))
@@ -642,7 +690,7 @@ def _translate_sentences(
         if not english[n]:
             out += [srt.Cue(c.start, c.end, "") for c in mine]
             continue
-        pieces = lay_over(mine, english[n])
+        pieces = lay_over(mine, english[n], hints.get(n))
         for i, c, piece in zip(g, mine, pieces, strict=True):
             if piece and missing_anchors(c.text, piece) and (i + 1) not in flagged:
                 flagged.append(i + 1)  # a name or number did not land in its own line
