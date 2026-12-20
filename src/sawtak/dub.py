@@ -42,20 +42,37 @@ def reference(home: Path) -> Path:
     return voice_dir(home) / "reference.wav"
 
 
-def find_tts_model(roots: list[Path], chosen: str = "") -> Path | None:
-    """A Qwen3-TTS Base model folder (it has a speech_tokenizer folder inside)."""
-    if chosen and Path(chosen).is_dir():
-        return Path(chosen)
+def find_tts_models(roots: list[Path]) -> list[Path]:
+    """Every Qwen3-TTS Base model folder under the search folders (it has a speech_tokenizer
+    folder inside), in name order, so the small 0.6B comes before the 1.7B."""
+    found: dict[str, Path] = {}
     for root in roots:
         if not Path(root).is_dir():
             continue
         base = len(Path(root).parts)
         for folder, dirs, _files in os.walk(root):
             if "speech_tokenizer" in dirs and "base" in Path(folder).name.lower():
-                return Path(folder)
-            if len(Path(folder).parts) - base >= 3:
+                found.setdefault(str(Path(folder).resolve()), Path(folder))
                 dirs[:] = []
-    return None
+            elif len(Path(folder).parts) - base >= 3:
+                dirs[:] = []
+    return sorted(found.values(), key=lambda p: p.name.lower())
+
+
+def find_tts_model(roots: list[Path], chosen: str = "") -> Path | None:
+    """The voice model to use: the one chosen in Settings, else the first one found."""
+    if chosen and Path(chosen).is_dir():
+        return Path(chosen)
+    models = find_tts_models(roots)
+    return models[0] if models else None
+
+
+def _model_gb(folder: Path) -> float:
+    try:
+        size = sum(f.stat().st_size for f in folder.glob("*.safetensors"))
+    except OSError:
+        return 0.0
+    return round(size / 2**30, 1)
 
 
 def _voice_envs(roots: list[Path]):
@@ -108,6 +125,9 @@ def status(home: Path, settings: settings_mod.Settings, roots: list[Path]) -> di
         "reference_text": settings.voice_text,
         "python": str(py or ""),
         "model": str(model or ""),
+        "models": [
+            {"name": m.name, "path": str(m), "gb": _model_gb(m)} for m in find_tts_models(roots)
+        ],
         "ffmpeg": bool(shutil.which("ffmpeg")),
         "ready": bool(py and model and reference(home).is_file() and shutil.which("ffmpeg")),
     }

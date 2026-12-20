@@ -67,6 +67,35 @@ def parse_glossary(text: str) -> list[tuple[str, str]]:
     return pairs
 
 
+_TOPICS = (
+    "Topics of the channel: Linux distributions and the kernel, file systems, containers, "
+    "NAS and self-hosting, single-board computers (Orange Pi, Raspberry Pi, Radxa, RK3588), "
+    "mini PCs, networking, local AI and open-source software. Every Arabic word that has a "
+    "technical meaning gets its technical English sense, never its everyday one: for example "
+    "إهمال is deprecation (deprecated), not neglect; نواة is the kernel; وضع is a mode; "
+    "حزمة is a package; مستودع is a repository; أداء is performance; إصدار is a release or "
+    "version. Names of products, file systems and commands stay in Latin letters exactly "
+    "as written (Btrfs, EXT4, ZFS, systemd, DNF)."
+)
+_R_COMMANDS = (
+    "- Command and program names keep their real spelling (cp, mv, rm, uutils, systemd), "
+    "not capitals.",
+)
+_R_TERMS = (
+    "- Technical terms are spoken in Arabic letters (for example أر بي إم is RPM). "
+    "Write the real English term or product name with its correct spelling and capitals.",
+)
+_R_NUMBERS = (
+    "- Write numbers, versions and dates with digits (Fedora 45, version 26.10, January 2028), "
+    "even when the Arabic spells them out in words.",
+)
+_R_NAMES = (
+    "- Never replace a product or project named in the Arabic with a different one; if a "
+    "name is unclear, keep it as written.",
+    "- Translate only what is said; do not add explanations.",
+)
+
+
 # ---- the prompt -----------------------------------------------------------------------------
 def build_prompt(
     batch: list[srt.Cue],
@@ -82,14 +111,7 @@ def build_prompt(
     parts = [
         "You translate subtitles for an Arabic (Egyptian dialect) Linux and technology "
         "YouTube channel into natural, concise English.",
-        "Topics of the channel: Linux distributions and the kernel, file systems, containers, "
-        "NAS and self-hosting, single-board computers (Orange Pi, Raspberry Pi, Radxa, RK3588), "
-        "mini PCs, networking, local AI and open-source software. Every Arabic word that has a "
-        "technical meaning gets its technical English sense, never its everyday one: for example "
-        "إهمال is deprecation (deprecated), not neglect; نواة is the kernel; وضع is a mode; "
-        "حزمة is a package; مستودع is a repository; أداء is performance; إصدار is a release or "
-        "version. Names of products, file systems and commands stay in Latin letters exactly "
-        "as written (Btrfs, EXT4, ZFS, systemd, DNF).",
+        _TOPICS,
         "Rules:",
         "- Output exactly one line per input line, in the form `N: English text`, "
         "using the same numbers. No notes, no extra lines.",
@@ -99,16 +121,11 @@ def build_prompt(
         "the whole sentence.",
         "- Subtitle style: a line that continues the previous sentence starts with a lowercase "
         "letter and the previous line has no full stop; a new sentence starts with a capital.",
-        "- Command and program names keep their real spelling (cp, mv, rm, uutils, systemd), "
-        "not capitals.",
-        "- Technical terms are spoken in Arabic letters (for example أر بي إم is RPM). "
-        "Write the real English term or product name with its correct spelling and capitals.",
+        *_R_COMMANDS,
+        *_R_TERMS,
         f"- Keep each line short, about {max_chars} characters or fewer when possible.",
-        "- Write numbers, versions and dates with digits (Fedora 45, version 26.10, January 2028), "
-        "even when the Arabic spells them out in words.",
-        "- Never replace a product or project named in the Arabic with a different one; if a "
-        "name is unclear, keep it as written.",
-        "- Translate only what is said; do not add explanations.",
+        *_R_NUMBERS,
+        *_R_NAMES,
     ]
     if description.strip():
         parts.append(f"\nAbout this video: {description.strip()}")
@@ -393,6 +410,264 @@ def choose_llm(settings: settings_mod.Settings, roots: list[Path]) -> Path:
     return Path(pick.path)
 
 
+# ---- sentences: translate whole passages, then lay the English back on the Arabic timing -----
+# Asking a model to translate line by line makes it move words from one line to the next, so the
+# English slides out of place. Here the model gets whole passages (cut at real pauses) and never
+# sees a line break; Sawtak then cuts the English where the Arabic words were spoken.
+PAUSE = 0.7  # seconds of silence between two Arabic lines that end a passage
+PASSAGE_WORDS = 40  # a passage never holds more Arabic words than this
+PASSAGE_SECONDS = 16.0
+BATCH_WORDS = 140  # Arabic words sent to the model in one go
+_SENTENCE_END = re.compile(r"[.!?؟…]$")
+_WEAK_END = frozenset(
+    "a an the of to in on at for with by from and or but so that which who is are was were be "
+    "as our my your his her their this these those its if than into about not we i you it they "
+    "he she".split()
+)
+_JOIN_START = frozenset("and but so because which who when while then or that although if".split())
+
+
+def passages(cues: list[srt.Cue]) -> list[list[int]]:
+    """Indexes of the Arabic lines, grouped into passages spoken in one go."""
+    out: list[list[int]] = []
+    cur: list[int] = []
+    words = 0
+    for i, c in enumerate(cues):
+        n = len(c.text.split())
+        if cur:
+            prev = cues[cur[-1]]
+            if (
+                c.start - prev.end >= PAUSE
+                or words + n > PASSAGE_WORDS
+                or c.end - cues[cur[0]].start > PASSAGE_SECONDS
+                or _SENTENCE_END.search(prev.text.strip())
+            ):
+                out.append(cur)
+                cur, words = [], 0
+        cur.append(i)
+        words += n
+    if cur:
+        out.append(cur)
+    return out
+
+
+def build_passage_prompt(
+    items: list[str],
+    numbers: list[int],
+    glossary: list[tuple[str, str]],
+    description: str = "",
+    context: list[tuple[str, str]] | None = None,
+    ahead: list[str] | None = None,
+) -> str:
+    text = " ".join(items)
+    used = [f"{a} = {e}" for a, e in glossary if a in text]
+    parts = [
+        "You translate the speech of an Arabic (Egyptian dialect) Linux and technology "
+        "YouTube channel into natural, fluent English.",
+        _TOPICS,
+        "Rules:",
+        "- Each numbered item is one passage that was spoken in one go (it may hold several "
+        "sentences). Translate every item completely, from its first word to its last, as one "
+        "English passage on ONE line, in the form `N: English text`, using the same numbers. "
+        "No notes, no extra lines.",
+        "- Never merge items, never split an item, never move words from one item into "
+        "another, and never leave out the end of an item. All of the Arabic of an item, and "
+        "only that, goes into the English of the same item.",
+        "- Write fluent English with the punctuation a person would use: full stops and "
+        "commas where they belong.",
+        *_R_COMMANDS,
+        *_R_TERMS,
+        *_R_NUMBERS,
+        *_R_NAMES,
+    ]
+    if description.strip():
+        parts.append(f"\nAbout this video: {description.strip()}")
+    if used:
+        parts.append("\nGlossary (always use these):\n" + "\n".join(used))
+    if context:
+        parts.append(
+            "\nPrevious passages, for context only (do not translate again):\n"
+            + "\n".join(f"{ar}  ->  {en}" for ar, en in context)
+        )
+    if ahead:
+        parts.append(
+            "\nThe passage that comes next, for context only (do not translate):\n"
+            + "\n".join(ahead)
+        )
+    parts.append(
+        "\nTranslate these passages:\n"
+        + "\n".join(f"{n}: {t}" for n, t in zip(numbers, items, strict=True))
+    )
+    return "\n".join(parts)
+
+
+def _norm(word: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", word.lower())
+
+
+def anchors(arabic: str) -> list[str]:
+    """Latin names and numbers in an Arabic line: they must survive into its English."""
+    text = arabic.translate(_EASTERN)
+    return [_norm(w) for w in re.findall(r"[A-Za-z][A-Za-z0-9]{3,}", text)] + re.findall(
+        r"\d+", text
+    )
+
+
+def missing_anchors(arabic: str, english: str) -> list[str]:
+    have = set(re.findall(r"\d+", english))
+    for w in english.split():
+        have.add(_norm(w))
+        have.update(_norm(part) for part in re.split(r"[-/_.]", w))
+    return [a for a in anchors(arabic) if a not in have]
+
+
+def _bad_passage(english: str, arabic: str) -> bool:
+    return looks_bad(english, arabic) or bool(missing_anchors(arabic, english))
+
+
+def _cut_score(words: list[str], c: int) -> float:
+    """How good is a cut after word c-1: at a full stop or comma, not after a lone 'the'."""
+    last, nxt = words[c - 1], (words[c] if c < len(words) else "")
+    score = 0.0
+    if last[-1] in ".!?…":
+        score += 3
+    elif last[-1] in ",;:—":
+        score += 2
+    if _norm(last) in _WEAK_END:
+        score -= 3
+    if _norm(nxt) in _JOIN_START:
+        score += 1
+    return score
+
+
+def lay_over(cues: list[srt.Cue], english: str) -> list[str]:
+    """Cut one English passage into one piece per Arabic line, so every piece starts about when
+    its Arabic line is spoken. Cuts follow how many Arabic words each line has, are pulled to
+    the nearest natural place (a comma, a full stop), and a Latin name or number in an Arabic
+    line keeps the English word for it inside that line's piece."""
+    words = english.split()
+    k, m = len(cues), len(words)
+    if k == 1 or m == 0:
+        return [" ".join(words)] + [""] * (k - 1)
+    weights = [max(len(c.text.split()), 1) for c in cues]
+    total = sum(weights)
+    lo_a, hi_a = [0] * (k + 1), [m] * (k + 1)  # limits that come from the names and numbers
+    last_pos = 0
+    for j, c in enumerate(cues):
+        target = round(m * sum(weights[:j]) / total)
+        for a in anchors(c.text):
+            spots = [
+                i
+                for i, w in enumerate(words)
+                if i >= last_pos and a in (_norm(w), *re.findall(r"\d+", w))
+            ]
+            if not spots:
+                continue
+            at = min(spots, key=lambda i: abs(i - target))
+            if j > 0:
+                hi_a[j] = min(hi_a[j], at)
+            lo_a[j + 1] = max(lo_a[j + 1], at + 1)
+            last_pos = at
+    cut = [0] * (k + 1)
+    cut[k] = m
+    one = 1 if m >= k else 0
+    for j in range(1, k):
+        target = round(m * sum(weights[:j]) / total)
+        floor, ceil = cut[j - 1] + one, m - (k - j) * one
+        lo, hi = max(floor, lo_a[j]), min(ceil, hi_a[j])  # what the names and numbers allow
+        if lo > hi:  # they disagree with each other: follow the Arabic length alone
+            lo = hi = min(max(target, floor), ceil)
+        else:  # stay near the Arabic proportions, unless a name or number is further away
+            near_lo, near_hi = max(lo, target - 4), min(hi, target + 4)
+            if near_lo <= near_hi:
+                lo, hi = near_lo, near_hi
+        pick = max(
+            range(lo, hi + 1),
+            key=lambda c, t=target: (
+                (_cut_score(words, c) if 0 < c < m else 0) - 0.8 * abs(c - t),
+                -abs(c - t),
+            ),
+        )
+        cut[j] = pick
+    return [" ".join(words[cut[j] : cut[j + 1]]) for j in range(k)]
+
+
+def _translate_sentences(
+    cues: list[srt.Cue],
+    chat: Callable[[str], str],
+    glossary: list[tuple[str, str]],
+    description: str,
+    max_chars: int,
+    progress: Callable[[int, int], None] | None,
+) -> tuple[list[srt.Cue], list[int]]:
+    groups = passages(cues)
+    texts = [" ".join(cues[i].text for i in g) for g in groups]
+    english: dict[int, str] = {}
+    flagged: list[int] = []
+    done, p = 0, 0
+    while p < len(groups):
+        q, words = p, 0
+        while q < len(groups) and (q == p or words + len(texts[q].split()) <= BATCH_WORDS):
+            words += len(texts[q].split())
+            q += 1
+        numbers = list(range(p + 1, q + 1))
+        items = texts[p:q]
+        context = [(texts[i], english[i + 1]) for i in range(max(0, p - 2), p) if i + 1 in english]
+        ahead = texts[q : q + 1]
+        got = parse_reply(
+            chat(build_passage_prompt(items, numbers, glossary, description, context, ahead)),
+            numbers,
+        )
+        for n, ar in zip(numbers, items, strict=True):
+            if n not in got or _bad_passage(got[n], ar):  # one more try, this passage alone
+                alone = parse_reply(
+                    chat(build_passage_prompt([ar], [n], glossary, description)), [n]
+                )
+                if n in alone and (n not in got or not _bad_passage(alone[n], ar)):
+                    got[n] = alone[n]
+                elif n not in got:
+                    got[n] = alone.get(n, "")
+            if not got.get(n) or _bad_passage(got[n], ar):
+                flagged += [i + 1 for i in groups[n - 1]]  # a human must look at this passage
+                if _ARABIC.search(got.get(n, "")):
+                    got[n] = ""
+            english[n] = got[n]
+        done += sum(len(g) for g in groups[p:q])
+        if progress:
+            progress(min(done, len(cues)), len(cues))
+        p = q
+    out: list[srt.Cue] = []
+    for n, g in enumerate(groups, 1):
+        mine = [cues[i] for i in g]
+        if not english[n]:
+            out += [srt.Cue(c.start, c.end, "") for c in mine]
+            continue
+        pieces = lay_over(mine, english[n])
+        for i, c, piece in zip(g, mine, pieces, strict=True):
+            if piece and missing_anchors(c.text, piece) and (i + 1) not in flagged:
+                flagged.append(i + 1)  # a name or number did not land in its own line
+        slots = _fill_empty([(c.start, c.end, t) for c, t in zip(mine, pieces, strict=True)])
+        for start, end, text in slots:
+            out += subsplit.split_cue(srt.Cue(start, end, text), max_chars)
+    return out, sorted(set(flagged))
+
+
+def _fill_empty(slots: list[tuple[float, float, str]]) -> list[tuple[float, float, str]]:
+    """A line that got no words joins the line next to it, so no subtitle is left empty."""
+    out: list[tuple[float, float, str]] = []
+    pending: float | None = None
+    for start, end, text in slots:
+        if not text.strip():
+            if out:
+                out[-1] = (out[-1][0], end, out[-1][2])
+            elif pending is None:
+                pending = start
+            continue
+        out.append((pending if pending is not None else start, end, text))
+        pending = None
+    return out or slots
+
+
 # ---- the translation itself -----------------------------------------------------------------
 def translate_cues(
     cues: list[srt.Cue],
@@ -404,8 +679,14 @@ def translate_cues(
     look_ahead: int = 2,
     max_chars: int = 42,
     progress: Callable[[int, int], None] | None = None,
+    mode: str = "lines",
 ) -> tuple[list[srt.Cue], list[int]]:
-    """Returns (English cues with the same timing, numbers of lines that need a human look)."""
+    """Returns (English cues with the same timing, numbers of lines that need a human look).
+
+    mode "sentences": whole passages are translated and laid back on the Arabic timing (no line
+    can drift). mode "lines": the older way, line by line."""
+    if mode == "sentences":
+        return _translate_sentences(cues, chat, glossary, description, max_chars, progress)
     english: dict[int, str] = {}
     flagged: list[int] = []
     for start in range(0, len(cues), batch_size):
@@ -443,6 +724,9 @@ def translate_cues(
             english[n] = got[n]
         if progress:
             progress(min(start + batch_size, len(cues)), len(cues))
+    for i, c in enumerate(cues, 1):  # a name or number that is not in its own line: look at it
+        if english[i] and missing_anchors(c.text, english[i]) and i not in flagged:
+            flagged.append(i)
     out: list[srt.Cue] = []
     for i, c in enumerate(cues, 1):
         out += (
@@ -450,7 +734,7 @@ def translate_cues(
             if english[i]
             else [srt.Cue(c.start, c.end, "")]
         )
-    return out, flagged
+    return out, sorted(set(flagged))
 
 
 def with_model(
@@ -542,6 +826,9 @@ def run_translate(
         def work(llm: LlmClient, label: str) -> None:
             store.update(job_id, en={**store.get(job_id)["en"], "model": label, "note": "ready"})
 
+            raw = folder / "en.raw.txt"  # exactly what the model said, to look at when in doubt
+            raw.write_text("", encoding="utf-8")
+
             def logged_chat(prompt: str) -> str:
                 t0 = time.time()
                 store.log(job_id, f"asking the model ({len(prompt)} characters) ...")
@@ -549,6 +836,9 @@ def run_translate(
                 store.log(
                     job_id, f"model answered in {time.time() - t0:.1f}s ({len(reply)} characters)"
                 )
+                with raw.open("a", encoding="utf-8") as f:
+                    f.write(f"=== question ({len(prompt)} characters)\n{prompt}\n")
+                    f.write(f"=== answer ({len(reply)} characters)\n{reply}\n\n")
                 return reply
 
             english, flagged = translate_cues(
@@ -558,6 +848,7 @@ def run_translate(
                 desc,
                 max_chars=settings.max_chars * settings.lines_per_block,
                 progress=progress,
+                mode=settings.translate_mode,
             )
             (folder / "en.auto.srt").write_text(srt.format(english), encoding="utf-8")
             (folder / "en.flags.json").write_text(json.dumps(flagged), encoding="utf-8")

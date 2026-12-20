@@ -39,7 +39,9 @@ def fake_llm():
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             prompt = body["messages"][0]["content"]
             seen.append(prompt)
-            tail = prompt.split("Translate these lines:\n")[1]
+            tail = prompt.split("Translate these lines:\n")[-1].split(
+                "Translate these passages:\n"
+            )[-1]
             lines = re.findall(r"^(\d+): ", tail, re.M)
             out = "<think>hmm</think>\n" + "\n".join(
                 f"{n}: EN{n}" for n in lines if n not in state["drop"]
@@ -319,3 +321,74 @@ def test_a_repeated_number_and_a_version_inside_a_wrapped_line_are_handled():
     reply = "1: first\n1: again\n2: release\n26.10 is out\n"
     got = translate.parse_reply(reply, [1, 2])
     assert got == {1: "first", 2: "release 26.10 is out"}
+
+
+def _passage_cues():
+    return srt.parse(
+        "1\n00:00:00,000 --> 00:00:04,000\nحصل طفرة في البرمجيات الحرة\n\n"
+        "2\n00:00:04,000 --> 00:00:08,000\nلكن تظل مجموعة OnlyOffice الرائدة\n\n"
+        "3\n00:00:08,000 --> 00:00:12,000\nفي التوافق مع Microsoft Office خلينا نجربه\n\n"
+        "4\n00:00:20,000 --> 00:00:24,000\nالسلام عليكم أنا هنا\n\n"
+        "5\n00:00:24,000 --> 00:00:28,000\nالفيديو برعاية OnlyOffice\n"
+    )
+
+
+def test_passages_are_cut_at_real_pauses():
+    assert translate.passages(_passage_cues()) == [[0, 1, 2], [3, 4]]
+
+
+def test_english_is_laid_back_where_the_arabic_was_spoken_and_names_stay_in_their_line():
+    cues = _passage_cues()[:3]
+    english = (
+        "There was a leap in free software, but the OnlyOffice suite remains the leader in "
+        "compatibility with Microsoft Office, so let's try it."
+    )
+    pieces = translate.lay_over(cues, english)
+    assert " ".join(pieces) == english  # nothing is lost, nothing is repeated
+    assert "OnlyOffice" in pieces[1] and "Microsoft Office" in pieces[2]
+    assert all(pieces)  # every Arabic line has English
+
+
+def test_sentence_mode_translates_passages_and_keeps_the_timing(fake_llm):
+    cues = _passage_cues()
+    seen = []
+
+    def chat(prompt: str) -> str:
+        seen.append(prompt)
+        items = re.findall(r"^(\d+): .+$", prompt.split("Translate these passages:")[1], re.M)
+        said = {
+            "1": "There was a leap in free software, but the OnlyOffice suite remains the leader "
+            "in compatibility with Microsoft Office, so let's try it.",
+            "2": "Peace be upon you, I am here. The video is sponsored by OnlyOffice.",
+        }
+        return "\n".join(f"{n}: {said[n]}" for n in items)
+
+    out, flagged = translate.translate_cues(cues, chat, [], "", mode="sentences")
+    assert len(seen) == 1  # both passages went in one go
+    assert flagged == []
+    text = " ".join(c.text for c in out)
+    assert "Microsoft Office" in text and text.endswith("sponsored by OnlyOffice.")
+    assert out[0].start == 0 and out[-1].end == 28  # the Arabic timing is kept
+    starts = [c.start for c in out]
+    assert 20 in starts and not any(12 < t < 20 for t in starts)  # the pause stays a pause
+
+
+def test_a_name_that_is_missing_makes_the_model_try_again_and_then_flags_it():
+    cues = _passage_cues()[3:]
+    calls = []
+
+    def chat(prompt: str) -> str:
+        calls.append(prompt)
+        return "1: Peace be upon you, I am here. The video is sponsored by a company."
+
+    _, flagged = translate.translate_cues(cues, chat, [], "", mode="sentences")
+    assert len(calls) == 2  # the passage was asked again, alone
+    assert flagged == [1, 2]  # the editor will show it
+
+
+def test_names_and_numbers_are_checked_in_line_mode_too():
+    cues = _passage_cues()[3:]
+    _, flagged = translate.translate_cues(
+        cues, lambda p: "1: peace be upon you, I am here\n2: the video is sponsored", [], ""
+    )
+    assert 2 in flagged

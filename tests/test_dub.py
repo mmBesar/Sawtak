@@ -534,3 +534,19 @@ def test_joined_brand_names_are_said_as_their_parts():
     # plain words, abbreviations and the existing rules are untouched
     assert pronounce.spoken("Linux on a PCI card", pairs) == "Linux on a P C I card"
     assert pronounce.spoken("Btrfs", pronounce.parse("Btrfs = Butter F S")) == "Butter F S"
+
+
+def test_every_voice_model_is_listed_and_the_choice_is_kept(tmp_path):
+    from sawtak import dub
+
+    for name in (
+        "Qwen3-TTS-12Hz-1.7B-Base",
+        "Qwen3-TTS-12Hz-0.6B-Base",
+        "Qwen3-TTS-12Hz-0.6B-Custom",
+    ):
+        (tmp_path / "tts" / name / "speech_tokenizer").mkdir(parents=True)
+    names = [m.name for m in dub.find_tts_models([tmp_path])]
+    assert names == ["Qwen3-TTS-12Hz-0.6B-Base", "Qwen3-TTS-12Hz-1.7B-Base"]  # not CustomVoice
+    assert dub.find_tts_model([tmp_path]).name.endswith("0.6B-Base")  # automatic = the small one
+    big = str(tmp_path / "tts" / "Qwen3-TTS-12Hz-1.7B-Base")
+    assert str(dub.find_tts_model([tmp_path], big)) == big  # what you chose wins

@@ -39,6 +39,7 @@ Sawtak gets better with every video, because your corrections are kept for next 
 |---|---|---|
 | Listening care (beam size) | 5 | How many candidate sentences Whisper weighs. Measured on 2.5 min of a real video against YouTube's captions: 5 gave about 4–5 points fewer wrong words than 1 for about 5% more time (turbo). |
 | Lines per subtitle block | 2 | A block holds up to this many lines of *Longest line* characters; the lines are balanced and cut at commas and pauses, and a longer text becomes more blocks. The downloaded SRT and the ZIP are laid out this way; what is stored stays one text per block, so editing is unchanged. |
+| How to translate | Whole sentences | **Whole sentences**: the model translates connected passages (cut at real pauses) and Sawtak lays the English back onto the Arabic timing, so no English can slide out of its place. **Line by line** is the older way; a bigger model may move words between lines in it. |
 | Slowest speed for a short line | 0.85 | An English line that comes out shorter than its slot is slowed down, at most to this speed (1 = never), so the silence after it shrinks. |
 | Start a line early to close silence | 2 s | A silence longer than a natural breath is closed by starting the next line early, at most this many seconds before its original time (0 = every line at its exact time). |
 | Keep pauses longer than this exactly | 1.5 s | A pause in the ORIGINAL longer than this (an intro, a jingle, a demo with no talking) is deliberate: the line after it starts on its original time, whatever *Start a line early* says. |
@@ -80,7 +81,7 @@ Built-in lists ship with the app and grow with updates; yours live in your data 
 | `llama-server` ([llama.cpp](https://github.com/ggml-org/llama.cpp)) | stage 2 | A build that starts on your system. |
 | A translation model (GGUF) | stage 2 | Tested with `gemma-4-E4B-it` Q6_K (5.9 GB). Any instruction-tuned GGUF can be chosen in Settings. |
 | A voice environment | stage 3 | A Python venv with **PyTorch** and **qwen-tts** (separate from Sawtak, so the app stays light). |
-| The Qwen3-TTS model | stage 3 | The folder `Qwen3-TTS-12Hz-0.6B-Base`. |
+| The Qwen3-TTS model | stage 3 | A folder named like `Qwen3-TTS-12Hz-0.6B-Base`. It must be a **Base** model (it clones your voice); *CustomVoice* models have fixed voices and do not work. Put the 1.7B Base next to it and choose it in the voice settings of Stage 3 (bigger: better sound, slower; every line is spoken again once). |
 | A voice sample | stage 3 | A clean English recording of you, 10 to 20 seconds, and the words you say in it (Sawtak writes the words down for you, you only check them). |
 
 ## Set it up (step by step)
@@ -352,6 +353,8 @@ Tests never touch the internet; the engines are replaced by small fake programs.
 
 ### Changelog
 
+- **2026-12-20 (translation timing)**: New default way to translate, *Whole sentences* (setting *How to translate*; the old way is *Line by line*). A bigger model (Gemma 4 12B) was moving words from one subtitle into the next, so from the middle of a video the English sat several seconds late and the last Arabic line was never translated. Now the model gets whole passages, cut at pauses of 0.7 s or more and never longer than about 40 Arabic words, and never sees a line break. Sawtak then cuts the English into one piece per Arabic line by the number of Arabic words in it, at the nearest comma or full stop, and keeps every Latin name and number (OnlyOffice, 10) inside the line where the Arabic says it. A passage that loses a name or a number is asked again alone, then flagged in the editor. The same name-and-number check now also flags lines in line-by-line mode. The exact question and answer of every call are kept in the job folder as `en.raw.txt`.
+- **2026-12-20 (voice model choice)**: The voice settings of Stage 3 now list every Qwen3-TTS Base model found (with its size) and let you choose one, for example the 0.6B or the 1.7B. *Automatic* takes the first by name, which is the 0.6B.
 - **2026-12-20 (lost words)**: Fixed a real bug in Stage 2. When the translation model wrapped one subtitle over two lines, the second line had no number and was silently thrown away, so the end of a sentence could vanish (found in a Gemma 4 12B run: 703 characters answered, 582 kept). A line without a number is now joined to the item above it; a blank line ends the item, and a numbered line we did not ask for is still ignored.
 - **2026-12-20 (names in the dub)**: Names written as joined words (OnlyOffice, LibreOffice, GitHub, YouTube) are now said as their parts ("Only Office"). Left joined, the voice could swallow the end of the word ("OnlyOf"). OnlyOffice, LibreOffice and iPhone are also in the built-in pronunciation list. Your own `pronunciation.txt` still wins.
 - **2026-12-19 (intro fix)**: *Start a line early* wrongly pulled the speech after an intro 2 s early, while the intro was still playing. Pauses in the original longer than *Keep pauses longer than this exactly* (default 1.5 s) are now kept exactly, so speech after an intro, a jingle or a silent demo starts on time. Only silence made by a short English line is closed.

@@ -90,6 +90,7 @@ def translate_again(
                 glossary,
                 description,
                 max_chars=settings.max_chars * settings.lines_per_block,
+                mode=settings.translate_mode,
             )
             a, b = arabic[first].start, arabic[last].end
             mine = [

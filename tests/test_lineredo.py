@@ -67,7 +67,7 @@ def test_translate_again_uses_the_arabic_under_the_line(tmp_path, monkeypatch):
     store, job, _ = _store(tmp_path)
     got = []
 
-    def fake_translate(cues, chat, glossary, description, max_chars):
+    def fake_translate(cues, chat, glossary, description, max_chars, **_options):
         got.append([c.text for c in cues])
         return [srt.Cue(c.start, c.end, f"en-{c.text}") for c in cues], []
 
