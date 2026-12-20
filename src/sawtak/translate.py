@@ -179,13 +179,30 @@ def looks_bad(english: str, arabic: str) -> bool:
 
 
 def parse_reply(reply: str, numbers: list[int]) -> dict[int, str]:
-    """`N: text` lines -> {N: text}. Thinking blocks, code fences and chatter are ignored."""
+    """`N: text` lines -> {N: text}. Thinking blocks, code fences and chatter are ignored.
+
+    A model sometimes wraps one item over two lines (`8: the war ... OnlyOffice,` then `but as
+    usual ...`). The second line has no number but it is part of item 8, so it is joined to it;
+    a blank line ends the item, so chatter after the list is not glued on."""
     reply = _THINK.sub("", reply).replace("```", "")
     found: dict[int, str] = {}
+    current: int | None = None
     for line in reply.splitlines():
+        if not line.strip():
+            current = None
+            continue
         m = _LINE.match(line)
-        if m and int(m.group(1)) in numbers and int(m.group(1)) not in found:
-            found[int(m.group(1))] = m.group(2).strip().strip('"')
+        if m and int(m.group(1)) in numbers:
+            n = int(m.group(1))
+            if n in found:  # a repeated number: ignore it, as before
+                current = None
+            else:
+                found[n] = m.group(2).strip().strip('"')
+                current = n
+        elif m and re.match(r"^\s*\d+\s*[:)]", line):  # a numbered line we did not ask for
+            current = None
+        elif current is not None:  # no item number: the rest of the item above
+            found[current] = (found[current] + " " + line.strip().strip('"')).strip()
     return found
 
 

@@ -65,6 +65,9 @@ def spoken(text: str, pairs: dict[str, str]) -> str:
     for written in sorted(pairs, key=len, reverse=True):
         pattern = r"(?<![\w])" + re.escape(written) + r"(?![\w])"
         text = re.sub(pattern, lambda _m, w=written: pairs[w], text, flags=re.IGNORECASE)
+    # a name made of joined words (OnlyOffice, GitHub, LibreOffice) is said as its parts; left
+    # joined, the voice swallows the end of it ("OnlyOf")
+    text = re.sub(r"(?<=[a-z])(?=[A-Z][a-z])", " ", text)
     text = re.sub(
         r"\b([A-Za-z]{2,5})(\d+)\b", lambda m: " ".join(m.group(1).upper()) + f" {m.group(2)}", text
     )

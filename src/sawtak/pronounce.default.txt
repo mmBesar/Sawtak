@@ -57,3 +57,6 @@ uutils = U utils
 cp = C P
 mv = M V
 rm = R M
+OnlyOffice = Only Office
+LibreOffice = Libre Office
+iPhone = eye phone

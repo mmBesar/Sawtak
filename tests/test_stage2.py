@@ -299,3 +299,23 @@ def test_a_port_that_was_just_used_is_still_free():
         conn.close()  # the side that closes first keeps the port in TIME_WAIT
         client.close()
     assert free_port("127.0.0.1", port) == port
+
+
+def test_an_item_the_model_wrapped_over_two_lines_keeps_both_lines():
+    reply = (
+        "7: oppressed brothers everywhere\n"
+        "8: the war, the cold, and the rain. The video is sponsored by OnlyOffice,\n"
+        "but as usual, no one sees the video before you.\n"
+        "\n"
+        "Note: I kept the names as written.\n"
+    )
+    got = translate.parse_reply(reply, [7, 8])
+    assert got[7] == "oppressed brothers everywhere"
+    assert got[8].endswith("OnlyOffice, but as usual, no one sees the video before you.")
+    assert "Note" not in got[8]  # chatter after a blank line is not glued on
+
+
+def test_a_repeated_number_and_a_version_inside_a_wrapped_line_are_handled():
+    reply = "1: first\n1: again\n2: release\n26.10 is out\n"
+    got = translate.parse_reply(reply, [1, 2])
+    assert got == {1: "first", 2: "release 26.10 is out"}

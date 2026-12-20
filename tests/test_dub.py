@@ -523,3 +523,14 @@ def test_keep_pause_setting_is_limited():
 
     assert settings_mod.Settings().dub_keep_pause == 1.5
     assert settings_mod.Settings(dub_keep_pause=0).clean().dub_keep_pause == 0.5
+
+
+def test_joined_brand_names_are_said_as_their_parts():
+    from sawtak import pronounce
+
+    pairs = pronounce.parse("")  # no list at all: the general rule must still work
+    assert pronounce.spoken("Try OnlyOffice and GitHub", pairs) == "Try Only Office and Git Hub"
+    assert pronounce.spoken("a YouTube video", pairs) == "a You Tube video"
+    # plain words, abbreviations and the existing rules are untouched
+    assert pronounce.spoken("Linux on a PCI card", pairs) == "Linux on a P C I card"
+    assert pronounce.spoken("Btrfs", pronounce.parse("Btrfs = Butter F S")) == "Butter F S"
