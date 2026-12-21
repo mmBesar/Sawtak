@@ -29,6 +29,23 @@ def cap_for(texts: list[str]) -> int:
     return min(900, max(60, int(longest * 1.8 * TOKENS_PER_SECOND) + 24))
 
 
+def memory() -> str:
+    """How much memory this engine holds now, its peak, and what the board still has free."""
+    got: dict[str, int] = {}
+    for path in ("/proc/self/status", "/proc/meminfo"):
+        try:
+            for line in Path(path).read_text().splitlines():
+                key, _, rest = line.partition(":")
+                if key in ("VmRSS", "VmHWM", "MemAvailable"):
+                    got[key] = int(rest.split()[0]) // 1024
+        except (OSError, ValueError):
+            pass
+    return (
+        f"MEMORY now {got.get('VmRSS', '?')} MB, peak {got.get('VmHWM', '?')} MB, "
+        f"board free {got.get('MemAvailable', '?')} MB"
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -57,6 +74,7 @@ def main() -> int:
         args.model, device_map="cpu", dtype=getattr(torch, args.dtype)
     )
     print(f"model loaded in {time.time() - t0:.0f}s", flush=True)
+    print(memory(), flush=True)
     kw = {"ref_text": args.ref_text} if args.ref_text else {"x_vector_only_mode": True}
     prompt = model.create_voice_clone_prompt(ref_audio=args.ref, **kw)  # the voice, prepared once
     total, done = len(lines), len(lines) - len(todo)
@@ -64,6 +82,7 @@ def main() -> int:
     for i in range(0, len(todo), args.batch):
         batch = todo[i : i + args.batch]
         texts = [x.get("say") or x["text"] for x in batch]
+        print(f"speaking lines {batch[0]['n']}-{batch[-1]['n']}: {memory()}", flush=True)
         wavs, sr = model.generate_voice_clone(
             text=texts, language="English", voice_clone_prompt=prompt,
             max_new_tokens=cap_for(texts), temperature=args.temperature,
@@ -72,6 +91,7 @@ def main() -> int:
         for x, w in zip(batch, wavs, strict=True):
             sf.write(out / f"line_{x['n']}.wav", w, sr)
         done += len(batch)
+        print(memory(), flush=True)
         print(f"PROGRESS {done} {total}", flush=True)
     return 0
 

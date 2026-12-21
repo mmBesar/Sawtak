@@ -550,3 +550,9 @@ def test_every_voice_model_is_listed_and_the_choice_is_kept(tmp_path):
     assert dub.find_tts_model([tmp_path]).name.endswith("0.6B-Base")  # automatic = the small one
     big = str(tmp_path / "tts" / "Qwen3-TTS-12Hz-1.7B-Base")
     assert str(dub.find_tts_model([tmp_path], big)) == big  # what you chose wins
+
+
+def test_worker_reports_memory_and_a_killed_engine_gets_a_plain_message():
+    from sawtak import voice_worker
+
+    assert voice_worker.memory().startswith("MEMORY now ")

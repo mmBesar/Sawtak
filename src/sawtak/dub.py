@@ -397,7 +397,15 @@ def _speak(
         code = proc.wait()
     if code != 0:
         tail = "\n".join((folder / "log.txt").read_text(encoding="utf-8").splitlines()[-6:])
-        raise SawtakError(f"the voice engine stopped (exit code {code}):\n{tail}")
+        why = ""
+        if code == -9:  # killed by the system: on a board with little memory this means it ran out
+            why = (
+                f"The system stopped the voice engine, most likely because it ran out of memory "
+                f"(model {Path(info['model']).name}, {settings.tts_dtype}, "
+                f"{settings.tts_batch} line(s) at a time). Try a batch of 1, the bfloat16 type, "
+                f"or the smaller model; the MEMORY lines below show how much it held.\n"
+            )
+        raise SawtakError(f"{why}the voice engine stopped (exit code {code}):\n{tail}")
 
 
 def run_dub(
