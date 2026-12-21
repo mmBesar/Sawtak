@@ -197,8 +197,9 @@ def assemble(
     min_speed: float = 1.0,
     max_early: float = 0.0,
     keep_pause: float = 1.5,
+    report: list[dict] | None = None,
 ) -> Path:
-    """Place every line at its time.
+    """Place every line at its time. If `report` is a list, one entry per line is added to it.
 
     - A line that runs long is sped up (at most `limit`); if it still runs long it pushes the next
       one a little later (never earlier than its own time), so nothing is cut off or overlaps.
@@ -234,6 +235,12 @@ def assemble(
         for i, v in enumerate(samples):
             out[begin + i] = v
         cursor = at + len(samples) / RATE + 0.05
+        if report is not None:
+            report.append(
+                {"n": x["n"], "start": x["start"], "slot": slot, "at": round(at, 2),
+                 "end": round(at + len(samples) / RATE, 2), "speed": round(speed, 2),
+                 "spoken": round(spoken, 2)}
+            )  # fmt: skip
         prev_end = x["start"] + slot
         if at - x["start"] > 1.0:
             say(f"line {x['n']} starts {at - x['start']:.1f}s late (the line before it ran long)")
@@ -244,6 +251,55 @@ def assemble(
         w.setframerate(RATE)
         w.writeframes(out.tobytes())
     return target
+
+
+WORDS_PER_SECOND = 2.6  # how fast the cloned voice speaks, by default, at speed 1.0
+
+
+def sync_problems(
+    report: list[dict], lines: list[dict], limit: float, min_speed: float
+) -> list[dict]:
+    """The lines whose dub does not match the video, and why.
+
+    late    starts more than half a second after the speaker
+    early   starts more than half a second before the speaker
+    long    even sped up to the limit it runs past its slot: the English must be shorter
+    slow    stretched so much that the voice may sound drunk (near the slowest allowed)"""
+    text = {x["n"]: x.get("text", "") for x in lines}
+    found = []
+    for r in report:
+        why = []
+        if r["at"] - r["start"] > 0.5:
+            why.append("late")
+        if r["start"] - r["at"] > 0.5:
+            why.append("early")
+        if r["end"] - (r["start"] + r["slot"]) > 0.3 and r["speed"] >= limit - 0.01:
+            why.append("long")
+        if r["speed"] < 1.0 and r["speed"] <= min_speed + 0.02:
+            why.append("slow")
+        if not why:
+            continue
+        words = len(text.get(r["n"], "").split())
+        fit = max(1, int(r["slot"] * limit * WORDS_PER_SECOND)) if "long" in why else None
+        found.append(
+            {
+                **r,
+                "why": why,
+                "text": text.get(r["n"], ""),
+                "words": words,
+                "fit_words": fit,
+                "off": round(r["at"] - r["start"], 2),
+            }  # fmt: skip
+        )
+    return found
+
+
+def sync_report(folder: Path) -> dict | None:
+    path = folder / "dub" / "sync.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def media_seconds(path: Path | None) -> float:
@@ -470,10 +526,21 @@ def run_dub(
         media = folder / state["media"] if state.get("media") else None
         last = max(x["start"] + x["slot"] for x in lines)
         total = max(last, media_seconds(media)) + 0.5
+        report: list[dict] = []
         wav = assemble(
             lines, folder, total, settings.dub_max_speed, lambda m: store.log(job_id, m),
-            settings.dub_min_speed, settings.dub_max_early, settings.dub_keep_pause,
+            settings.dub_min_speed, settings.dub_max_early, settings.dub_keep_pause, report,
         )  # fmt: skip
+        problems = sync_problems(report, lines, settings.dub_max_speed, settings.dub_min_speed)
+        ended = max((r["end"] for r in report), default=0.0)
+        (folder / "dub" / "sync.json").write_text(
+            json.dumps({"lines": len(report), "problems": problems, "dub_end": ended,
+                        "media_end": round(total - 0.5, 2)}), encoding="utf-8")  # fmt: skip
+        store.log(
+            job_id,
+            f"timing: {len(problems)} of {len(report)} pieces off "
+            f"(dub ends {ended:.1f}s, video {total - 0.5:.1f}s)",
+        )
         has_video = bool(media and media.is_file() and media.suffix.lower() in VIDEO_EXT)
         if has_video:
             mux(media, wav, folder / "dub.mp4", settings.dub_background)

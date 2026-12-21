@@ -556,3 +556,27 @@ def test_worker_reports_memory_and_a_killed_engine_gets_a_plain_message():
     from sawtak import voice_worker
 
     assert voice_worker.memory().startswith("MEMORY now ")
+
+
+def test_the_timing_report_names_late_early_long_and_slow_lines(tmp_path):
+    # 1: fits. 2: 4 s of speech in a 1 s slot (too long even at 1.3x). 3: due at 9 s but the
+    # line before pushed it. 4: stretched to the slowest allowed.
+    lines = _lines(tmp_path, [1.0, 4.0, 1.0], [0.0, 2.0, 3.0], [1.0, 1.0, 1.0])
+    for x in lines:
+        x["text"] = "word " * 5
+    report: list[dict] = []
+    dub.assemble(lines, tmp_path, 12.0, 1.3, report=report)
+    assert [r["n"] for r in report] == [1, 2, 3]
+    found = {p["n"]: p for p in dub.sync_problems(report, lines, 1.3, 0.85)}
+    assert 1 not in found
+    assert "long" in found[2]["why"] and found[2]["fit_words"] == int(
+        1.0 * 1.3 * dub.WORDS_PER_SECOND
+    )
+    assert "late" in found[3]["why"] and found[3]["off"] > 0.5
+
+
+def test_a_dub_that_matches_has_no_problems(tmp_path):
+    lines = _lines(tmp_path, [2.0, 2.0], [0.0, 2.3], [2.0, 2.0])
+    report: list[dict] = []
+    dub.assemble(lines, tmp_path, 6.0, 1.3, report=report)
+    assert dub.sync_problems(report, lines, 1.3, 0.85) == []

@@ -357,6 +357,8 @@ def make_handler(app: App):
                 folder = app.store.dir(job_id)
                 return self._json(dub.plan(app.home, folder, settings_mod.load(app.home),
                                            app.search_roots()))  # fmt: skip
+            if what == "dubsync":
+                return self._json(dub.sync_report(app.store.dir(job_id)) or {})
             if what == "dub":
                 kind = parse_qs(urlparse(self.path).query).get("kind", ["wav"])[0]
                 return self._dub_file(job_id, state, "mp4" if kind == "mp4" else "wav")
