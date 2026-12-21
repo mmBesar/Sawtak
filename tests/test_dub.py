@@ -501,7 +501,7 @@ def test_settings_have_safe_dub_fit_defaults():
     from sawtak import settings as settings_mod
 
     s = settings_mod.Settings()
-    assert (s.dub_min_speed, s.dub_max_early) == (0.85, 2.0)
+    assert (s.dub_min_speed, s.dub_max_early) == (0.92, 0.5)
     bad = settings_mod.Settings(dub_min_speed=0.1, dub_max_early=99).clean()
     assert (bad.dub_min_speed, bad.dub_max_early) == (0.6, 6.0)
 

@@ -75,8 +75,8 @@ class Settings:
     dub_join: bool = True  # speak whole sentences (True) or one subtitle line at a time
     tts_batch: int = 4  # lines spoken together (faster, uses more RAM)
     dub_max_speed: float = 1.3  # a long line may be sped up at most this much
-    dub_min_speed: float = 0.85  # a short line may be slowed down to this speed to fill its slot
-    dub_max_early: float = 2.0  # seconds a line may start early to close a silence (0 = exact)
+    dub_min_speed: float = 0.92  # a short line may be slowed down to this speed to fill its slot
+    dub_max_early: float = 0.5  # seconds a line may start early to close a silence (0 = exact)
     dub_keep_pause: float = 1.5  # a pause in the original longer than this (intro, jingle) is kept
     dub_background: int = 0  # how loud the original sound stays under the dub, percent
     confirmed_models: list[str] = field(default_factory=list)  # unverified ones you accepted
